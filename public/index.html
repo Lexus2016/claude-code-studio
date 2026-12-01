@@ -265,6 +265,14 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
 #rlTooltip .rl-bar-fill.rl-crit { background:#ef4444; }
 #rlBadge .rl-dismiss { display:inline-flex; align-items:center; justify-content:center; width:14px; height:14px; border-radius:3px; border:none; background:transparent; color:currentColor; opacity:.55; cursor:pointer; padding:0; font-size:13px; line-height:1; margin-left:1px; }
 #rlBadge .rl-dismiss:hover { opacity:1; background:rgba(255,255,255,.12); }
+/* Issue #157: below the warning threshold the chip is an indicator, not an alert:
+   neutral colour, no pulse, no dismiss button (there is nothing to dismiss). */
+#rlBadge.rl-ok { background:rgba(148,163,184,.10); border-color:rgba(148,163,184,.30); color:#94a3b8; }
+#rlBadge.rl-ok .rl-dot { animation:none; opacity:.7; }
+#rlBadge.rl-ok .rl-dismiss { display:none; }
+#rlTooltip .rl-tt-type-head { font-weight:600; color:var(--text); margin-top:9px; font-size:12px; }
+#rlTooltip .rl-tt-type-head:first-child { margin-top:0; }
+#rlTooltip .rl-tt-type-head + .rl-bar { margin:5px 0 4px; }
 
 /* ─── Rate limit rejected modal ─── */
 #rlRejectedModal .confirm-dialog { width: 360px; }
@@ -3607,12 +3615,7 @@ summary::-webkit-details-marker { display:none; }
         <button class="rl-dismiss" onclick="event.stopPropagation();_rlClear()" title="Close" data-i18n-title="cfg.close">×</button>
         <div id="rlTooltip">
           <div class="rl-tt-title"><span id="rl-tt-icon">⚠️</span> <span id="rl-tt-title-text" data-i18n="rl.title.warn">Limit approaching</span></div>
-          <div class="rl-bar"><div class="rl-bar-fill" id="rl-bar-fill"></div></div>
-          <div class="rl-tt-row"><span class="rl-tt-key" data-i18n="rl.key.type">Type</span><span class="rl-tt-val" id="rl-tt-type">—</span></div>
-          <div class="rl-tt-row"><span class="rl-tt-key" data-i18n="rl.key.used">Used</span><span class="rl-tt-val" id="rl-tt-used">—</span></div>
-          <div class="rl-tt-row"><span class="rl-tt-key" data-i18n="rl.key.left">Left</span><span class="rl-tt-val" id="rl-tt-left">—</span></div>
-          <div class="rl-tt-row"><span class="rl-tt-key" data-i18n="rl.key.reset">Resets</span><span class="rl-tt-val" id="rl-tt-reset">—</span></div>
-          <div class="rl-tt-row"><span class="rl-tt-key" data-i18n="rl.key.via">In</span><span class="rl-tt-val" id="rl-tt-countdown">—</span></div>
+          <div id="rl-tt-body"></div>
         </div>
       </div>
       <button class="hb" onclick="newSession()" data-tip="New chat" data-i18n-tip="tip.new">&#xFF0B; <span data-i18n="btn.new">Chat</span></button>
@@ -5362,6 +5365,7 @@ const TRANSLATIONS = {
     'dir.git.init':'git init (якщо ще не репозиторій)','dir.clone.label':'Клонувати:','dir.clone.url.ph':'Git URL — клонується у вибрану теку (необов’язково)','dir.clone.branch.ph':'гілка','dir.clone.busy':'Клонування…','toast.clone_err':'git clone: {err}','toast.cloned':'✓ Клоновано: {dir}',
     'confirm.stop.desc':'Виконання агента буде перервано.',
     'rl.type.five_hour':'5-годинний','rl.type.seven_day':'7-денний',
+    'rl.short.five_hour':'5г','rl.short.seven_day':'7д','rl.title.usage':'Використання підписки','rl.key.updated':'Оновлено','rl.age.now':'щойно','rl.age.minutes':'{n} хв тому','rl.age.hours':'{n} год тому','rl.age.days':'{n} дн тому',
     'proj.generating':'Генерація у фоні...',
     'mcp.parse.no_servers':'Не вдалося знайти MCP сервери. Очікується {"mcpServers":{...}} або сумісний формат.',
     'mcp.parse.empty':'Список серверів порожній',
@@ -5820,6 +5824,7 @@ const TRANSLATIONS = {
     'dir.git.init':'git init (if not already a repository)','dir.clone.label':'Clone:','dir.clone.url.ph':'Git URL — cloned into the selected folder (optional)','dir.clone.branch.ph':'branch','dir.clone.busy':'Cloning…','toast.clone_err':'git clone: {err}','toast.cloned':'✓ Cloned: {dir}',
     'confirm.stop.desc':'Agent execution will be interrupted.',
     'rl.type.five_hour':'5-hour','rl.type.seven_day':'7-day',
+    'rl.short.five_hour':'5h','rl.short.seven_day':'7d','rl.title.usage':'Subscription usage','rl.key.updated':'Updated','rl.age.now':'just now','rl.age.minutes':'{n} min ago','rl.age.hours':'{n} h ago','rl.age.days':'{n} d ago',
     'proj.generating':'Generating in background...',
     'mcp.parse.no_servers':'Could not find MCP servers. Expected {"mcpServers":{...}} or compatible format.',
     'mcp.parse.empty':'Server list is empty',
@@ -6278,6 +6283,7 @@ const TRANSLATIONS = {
     'dir.git.init':'git init (если ещё не репозиторий)','dir.clone.label':'Клонировать:','dir.clone.url.ph':'Git URL — клонируется в выбранную папку (необязательно)','dir.clone.branch.ph':'ветка','dir.clone.busy':'Клонирование…','toast.clone_err':'git clone: {err}','toast.cloned':'✓ Клонировано: {dir}',
     'confirm.stop.desc':'Выполнение агента будет прервано.',
     'rl.type.five_hour':'5-часовой','rl.type.seven_day':'7-дневный',
+    'rl.short.five_hour':'5ч','rl.short.seven_day':'7д','rl.title.usage':'Использование подписки','rl.key.updated':'Обновлено','rl.age.now':'только что','rl.age.minutes':'{n} мин назад','rl.age.hours':'{n} ч назад','rl.age.days':'{n} дн назад',
     'proj.generating':'Генерация в фоне...',
     'mcp.parse.no_servers':'Не удалось найти MCP серверы. Ожидается {"mcpServers":{...}} или совместимый формат.',
     'mcp.parse.empty':'Список серверов пуст',
@@ -6685,6 +6691,7 @@ const TRANSLATIONS = {
     "mcp.import.modal.title":"Importer des serveurs MCP","mcp.import.drop":"Glissez un fichier .json ou cliquez pour parcourir","mcp.import.or":"— ou collez le JSON manuellement —",
     "mcp.import.found":"Serveurs trouvés :","mcp.import.replace":"Remplacer les serveurs personnalisés existants (sinon — fusion)","mcp.import.preview.btn":"👁 Aperçu","mcp.import.do":"Importer",
     "dir.name.label":"Nom :","dir.git.init":"git init (si ce n'est pas déjà un dépôt)","dir.clone.label":"Cloner :","dir.clone.url.ph":"URL Git — cloné dans le dossier sélectionné (optionnel)","dir.clone.branch.ph":"branche","dir.clone.busy":"Clonage…","toast.clone_err":"git clone : {err}","toast.cloned":"✓ Cloné : {dir}","confirm.stop.desc":"L'exécution de l'agent sera interrompue.","rl.type.five_hour":"5 heures",
+    "rl.short.five_hour":"5h","rl.short.seven_day":"7j","rl.title.usage":"Utilisation de l'abonnement","rl.key.updated":"Mis à jour","rl.age.now":"à l'instant","rl.age.minutes":"il y a {n} min","rl.age.hours":"il y a {n} h","rl.age.days":"il y a {n} j",
     "rl.type.seven_day":"7 jours","proj.generating":"Génération en arrière-plan...","mcp.parse.no_servers":"Impossible de trouver des serveurs MCP. Format attendu : {\"mcpServers\":{...}} ou compatible.",
     "mcp.parse.empty":"La liste des serveurs est vide","mcp.cfg.env_json_err":"Format JSON ENV invalide","agent.planning":"🧠 Planification...","agent.fallback_single":"⚠️ Retour au mode simple",
     "agent.done":"✅ Tous les agents ont terminé","agent.circular_deps":"⚠️ Dépendance circulaire entre agents","agent.stopped":"⏹ Arrêté","msf.working":"En cours","msf.done":"Terminé","msf.error":"Erreur",
@@ -7031,6 +7038,7 @@ const TRANSLATIONS = {
     "mcp.type.stdio":"stdio (פקודה)","mcp.type.sse":"SSE (זרם URL)","mcp.import.modal.title":"ייבוא שרתי MCP","mcp.import.drop":"גררו קובץ .json או לחצו לעיון","mcp.import.or":"— או הדביקו JSON ידנית —",
     "mcp.import.found":"שרתים שנמצאו:","mcp.import.replace":"החלפת שרתים מותאמים אישית קיימים (אחרת — מיזוג)","mcp.import.preview.btn":"👁 תצוגה מקדימה","mcp.import.do":"ייבוא","dir.name.label":"שם:",
     "dir.git.init":"git init (אם עדיין לא ריפוזיטורי)","dir.clone.label":"שכפול:","dir.clone.url.ph":"כתובת Git — ישוכפל לתיקייה שנבחרה (אופציונלי)","dir.clone.branch.ph":"ענף","dir.clone.busy":"משכפל…","toast.clone_err":"git clone: {err}","toast.cloned":"✓ שוכפל: {dir}","confirm.stop.desc":"ריצת ה-agent תופרע.","rl.type.five_hour":"5 שעות","rl.type.seven_day":"7 ימים","proj.generating":"יוצר ברקע...",
+    "rl.short.five_hour":"5ש","rl.short.seven_day":"7י","rl.title.usage":"שימוש במנוי","rl.key.updated":"עודכן","rl.age.now":"ממש עכשיו","rl.age.minutes":"לפני {n} דק׳","rl.age.hours":"לפני {n} ש׳","rl.age.days":"לפני {n} ימים",
     "mcp.parse.no_servers":"לא נמצאו שרתי MCP. צפוי {\"mcpServers\":{...}} או פורמט תואם.","mcp.parse.empty":"רשימת השרתים ריקה","mcp.cfg.env_json_err":"פורמט ENV JSON לא תקין",
     "agent.planning":"🧠 מתכנן...","agent.fallback_single":"⚠️ עובר למצב יחיד","agent.done":"✅ כל ה-agents סיימו","agent.circular_deps":"⚠️ תלות מעגלית בין ה-agents","agent.stopped":"⏹ הופסק","msf.working":"עובד",
     "msf.done":"הושלם","msf.error":"שגיאה","msf.waiting":"ממתין","msf.thinking":"חושב","msf.tool":"רץ","msf.generating":"יוצר","ta.calls":"קריאות","ta.activity":"פעילות","msf.team":"צוות Agents",
@@ -9123,7 +9131,8 @@ function setStatus(text, cls) {
 }
 
 // ─── Rate limit badge + alerts ───────────────────────────────────────────────
-const RL_STORAGE_KEY      = 'rl_info';
+const RL_STORAGE_KEY      = 'rl_info';       // last alert-worthy event (modal restore)
+const RL_USAGE_KEY        = 'rl_usage';      // last known utilisation per window (#157)
 const RL_THRESHOLDS       = [80, 90, 95]; // toast alert thresholds (%)
 const RL_NOTIFY_COOLDOWN  = 5 * 60 * 1000; // 5 min between browser notifications
 let _rlInfo               = null;         // last received rate_limit_info
@@ -9140,73 +9149,182 @@ function _rlTypeLabel(info) {
 
 function updateRateLimit(info) {
   if (!info) return;
-  // If allowed and below threshold — clear stale badge if one was shown, then exit
-  if (info.status === 'allowed' && !info.surpassedThreshold) {
-    if (_rlInfo) _rlClear(); // limit was reset — remove stale badge
+  const pct = Math.round((info.utilization || 0) * 100);
+  const alerting = info.status === 'rejected' || !!info.surpassedThreshold || pct >= RL_THRESHOLDS[0];
+
+  // ── Last known value per window (issue #157) ──
+  // five_hour and seven_day arrive as separate events of the same frame type. A single
+  // slot forgot whichever one came first; the chip below shows both while they are fresh.
+  _rlUsageNote(info);
+
+  // ── Threshold toast alerts (also re-arms them when usage drops back below 80%) ──
+  _rlCheckThresholds(info, pct);
+
+  if (alerting) {
+    _rlInfo = info;
+    _rlSave(info);
+
+    // ── Rejected → blocking modal ──
+    if (info.status === 'rejected' && !_rlModalShown) {
+      _rlShowModal(info);
+    }
+
+    // ── Browser notification (background tab, 5min cooldown) ──
+    if (pct >= 90 && document.hidden && (Date.now() - _rlLastNotifyTs > RL_NOTIFY_COOLDOWN)) {
+      _rlBrowserNotify(info, pct);
+      _rlLastNotifyTs = Date.now();
+    }
+  }
+
+  // ── Always-visible usage chip (was: a badge that only appeared near the limit) ──
+  _rlRenderUsage();
+}
+
+// ── Per-window usage state, persisted across reloads ──
+function _rlUsageLoad() {
+  try {
+    const obj = JSON.parse(localStorage.getItem(RL_USAGE_KEY) || '{}');
+    return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+  } catch { return {}; }
+}
+
+function _rlUsageSave(state) {
+  try { localStorage.setItem(RL_USAGE_KEY, JSON.stringify(state)); } catch {}
+}
+
+// Merge one event into the state. A five_hour event says nothing about the weekly
+// figure, so it must never overwrite it.
+function _rlUsageNote(info, ts) {
+  const state = _rlUsageLoad();
+  if (!info || !info.rateLimitType) return state;
+  state[info.rateLimitType] = {
+    utilization: Math.max(0, Math.min(1, Number(info.utilization) || 0)),
+    resetsAt: Number(info.resetsAt) || null,
+    status: info.status || null,
+    ts: ts || Date.now(),
+  };
+  _rlUsageSave(state);
+  return state;
+}
+
+// A window whose reset time has passed says nothing about current usage, so it is
+// dropped until the CLI reports again — showing 0% there would be a guess.
+function _rlUsageFresh(state, now) {
+  const fresh = {};
+  for (const [type, entry] of Object.entries(state || {})) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (entry.resetsAt && entry.resetsAt * 1000 <= (now || Date.now())) continue;
+    if (typeof entry.utilization !== 'number' || !isFinite(entry.utilization)) continue;
+    fresh[type] = entry;
+  }
+  return fresh;
+}
+
+function _rlPct(entry) {
+  return Math.round(((entry && entry.utilization) || 0) * 100);
+}
+
+function _rlAgeLabel(ts) {
+  const mins = Math.max(0, Math.round((Date.now() - (ts || 0)) / 60000));
+  if (mins < 1) return t('rl.age.now');
+  if (mins < 60) return t('rl.age.minutes').replace('{n}', String(mins));
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return t('rl.age.hours').replace('{n}', String(hours));
+  return t('rl.age.days').replace('{n}', String(Math.floor(hours / 24)));
+}
+
+// Short chip label for a window ("5h"/"7d"), localised.
+function _rlTypeShort(type) {
+  const map = { five_hour: t('rl.short.five_hour'), seven_day: t('rl.short.seven_day') };
+  return map[type] || type || '';
+}
+
+// ── Always-visible usage chip (issue #157) ──
+// Label is one "5h 43% · 7d 12%" per fresh window; the colour follows the worst of them
+// and reuses the alert thresholds, so the chip turns amber at 80% and red at 95% exactly
+// where the toasts fire.
+function _rlRenderUsage() {
+  const badge = $i('rlBadge');
+  if (!badge) return;
+  const fresh = _rlUsageFresh(_rlUsageLoad());
+  const types = Object.keys(fresh);
+  if (!types.length) {
+    badge.style.display = 'none';
+    if (_rlCountdownTimer) { clearInterval(_rlCountdownTimer); _rlCountdownTimer = null; }
     return;
   }
 
-  _rlInfo = info;
-  const pct    = Math.round((info.utilization || 0) * 100);
-  const isCrit = info.status === 'rejected' || pct >= 95;
+  const worst  = types.reduce((a, b) => (_rlPct(fresh[b]) > _rlPct(fresh[a]) ? b : a));
+  const pct    = _rlPct(fresh[worst]);
+  const isCrit = pct >= 95 || fresh[worst].status === 'rejected';
+  const isWarn = !isCrit && pct >= RL_THRESHOLDS[0];
 
-  // ── Persist to localStorage (survives reload) ──
-  _rlSave(info);
+  $i('rlBadgeLabel').textContent = types
+    .map(type => `${_rlTypeShort(type)} ${_rlPct(fresh[type])}%`)
+    .join(' \u00b7 ');
+  badge.classList.toggle('rl-crit', isCrit);
+  badge.classList.toggle('rl-ok', !isCrit && !isWarn);
+  $i('rl-tt-icon').textContent       = isCrit ? '\ud83d\udeab' : isWarn ? '\u26a0\ufe0f' : '\ud83d\udcca';
+  $i('rl-tt-title-text').textContent = isCrit ? t('rl.title.crit') : isWarn ? t('rl.title.warn') : t('rl.title.usage');
 
-  // ── Threshold toast alerts ──
-  _rlCheckThresholds(info, pct);
+  // One block per window: name, bar, used % and the reset time the CLI reported.
+  const body = $i('rl-tt-body');
+  body.textContent = '';
+  let newest = 0;
+  for (const type of types) {
+    const entry = fresh[type];
+    newest = Math.max(newest, entry.ts || 0);
+    const head = document.createElement('div');
+    head.className = 'rl-tt-type-head';
+    head.textContent = _rlTypeLabel({ rateLimitType: type }) || type;
 
-  // ── Rejected → blocking modal ──
-  if (info.status === 'rejected' && !_rlModalShown) {
-    _rlShowModal(info);
+    const bar  = document.createElement('div');
+    bar.className = 'rl-bar';
+    const fill = document.createElement('div');
+    fill.className = 'rl-bar-fill' + (_rlPct(entry) >= 95 ? ' rl-crit' : '');
+    fill.style.width = Math.max(0, Math.min(100, _rlPct(entry))) + '%';
+    bar.appendChild(fill);
+
+    const row = document.createElement('div');
+    row.className = 'rl-tt-row';
+    const key = document.createElement('span');
+    key.className = 'rl-tt-key';
+    key.textContent = t('rl.key.used') + ' \u00b7 ' + t('rl.key.reset');
+    const val = document.createElement('span');
+    val.className = 'rl-tt-val';
+    val.textContent = _rlPct(entry) + '% \u00b7 ' + (entry.resetsAt
+      ? new Date(entry.resetsAt * 1000).toLocaleString(uiLocale(), { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })
+      : '\u2014');
+    row.append(key, val);
+
+    body.append(head, bar, row);
   }
 
-  // ── Browser notification (background tab, 5min cooldown) ──
-  if (pct >= 90 && document.hidden && (Date.now() - _rlLastNotifyTs > RL_NOTIFY_COOLDOWN)) {
-    _rlBrowserNotify(info, pct);
-    _rlLastNotifyTs = Date.now();
-  }
+  const ageRow = document.createElement('div');
+  ageRow.className = 'rl-tt-row';
+  const ageKey = document.createElement('span');
+  ageKey.className = 'rl-tt-key';
+  ageKey.textContent = t('rl.key.updated');
+  const ageVal = document.createElement('span');
+  ageVal.className = 'rl-tt-val';
+  ageVal.id = 'rl-tt-age';
+  ageVal.textContent = _rlAgeLabel(newest);
+  ageRow.append(ageKey, ageVal);
+  body.append(ageRow);
 
-  // ── Update badge UI ──
-  _rlRenderBadge(info, pct, isCrit);
+  badge.style.display = 'flex';
+  if (_rlCountdownTimer) clearInterval(_rlCountdownTimer);
+  _rlCountdownTimer = setInterval(_rlTick, 30000);
 }
 
-// ── Badge rendering (extracted for reuse on restore) ──
-function _rlRenderBadge(info, pct, isCrit) {
-  const badge  = $i('rlBadge');
-  const typeLabel = _rlTypeLabel(info) || '—';
-
-  // Badge label
-  $i('rlBadgeLabel').textContent = `Max ${pct}%`;
-  badge.classList.toggle('rl-crit', isCrit);
-
-  // Tooltip fields
-  $i('rl-tt-icon').textContent       = isCrit ? '🚫' : '⚠️';
-  $i('rl-tt-title-text').textContent = isCrit ? t('rl.title.crit') : t('rl.title.warn');
-  $i('rl-tt-type').textContent       = typeLabel;
-  $i('rl-tt-used').textContent       = pct + '%';
-  $i('rl-tt-left').textContent       = (100 - pct) + '%';
-
-  // Progress bar
-  const fill = $i('rl-bar-fill');
-  fill.style.width = pct + '%';
-  fill.classList.toggle('rl-crit', isCrit);
-
-  // Reset date
-  if (info.resetsAt) {
-    const resetsAt = new Date(info.resetsAt * 1000);
-    $i('rl-tt-reset').textContent = resetsAt.toLocaleString(uiLocale(), { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
-  } else {
-    $i('rl-tt-reset').textContent = '—';
+// 30s tick: refreshes the age and drops a window whose reset time has just passed.
+function _rlTick() {
+  const badge = $i('rlBadge');
+  if (!badge || badge.style.display === 'none') {
+    if (_rlCountdownTimer) { clearInterval(_rlCountdownTimer); _rlCountdownTimer = null; }
+    return;
   }
-
-  // Show badge
-  badge.style.display = 'flex';
-
-  // Start live countdown (update every 30s)
-  _rlUpdateCountdown();
-  if (_rlCountdownTimer) clearInterval(_rlCountdownTimer);
-  _rlCountdownTimer = setInterval(_rlUpdateCountdown, 30000);
+  _rlRenderUsage();
 }
 
 // ── Threshold toast alerts (fire once per threshold per escalation) ──
@@ -9284,59 +9402,43 @@ function _rlBrowserNotify(info, pct) {
 
 // ── localStorage persistence ──
 function _rlSave(info) {
-  try { localStorage.setItem(RL_STORAGE_KEY, JSON.stringify(info)); } catch {}
+  try { localStorage.setItem(RL_STORAGE_KEY, JSON.stringify(Object.assign({}, info, { ts: Date.now() }))); } catch {}
 }
 
 function _rlRestore() {
   try {
-    const raw = localStorage.getItem(RL_STORAGE_KEY);
-    if (!raw) return;
-    const info = JSON.parse(raw);
-    if (!info || !info.resetsAt) return;
-    // If reset time has passed — clean up and skip
-    if (info.resetsAt * 1000 <= Date.now()) {
-      localStorage.removeItem(RL_STORAGE_KEY);
+    // Builds before #157 kept one event under rl_info; fold a timestamped one into the
+    // per-window state once so an upgrade mid-warning does not lose the indicator.
+    if (!Object.keys(_rlUsageLoad()).length) {
+      const raw = localStorage.getItem(RL_STORAGE_KEY);
+      const legacy = raw ? JSON.parse(raw) : null;
+      if (legacy && legacy.rateLimitType && legacy.ts) _rlUsageNote(legacy, legacy.ts);
+    }
+    const fresh = _rlUsageFresh(_rlUsageLoad());
+    if (!Object.keys(fresh).length) {
+      try { localStorage.removeItem(RL_USAGE_KEY); } catch {}
       return;
     }
-    // Restore badge silently (no toast, no modal — just the visual indicator)
-    _rlInfo = info;
-    const pct = Math.round((info.utilization || 0) * 100);
-    const isCrit = info.status === 'rejected' || pct >= 95;
+    // Restore silently (no toast, no modal — just the visual indicator)
+    const pct = Math.max(...Object.values(fresh).map(_rlPct));
     _rlLastAlertedPct = pct >= 95 ? 95 : pct >= 90 ? 90 : pct >= 80 ? 80 : 0;
-    _rlRenderBadge(info, pct, isCrit);
+    _rlRenderUsage();
   } catch {}
 }
 
-function _rlUpdateCountdown() {
-  if (!_rlInfo) {
-    if (_rlCountdownTimer) { clearInterval(_rlCountdownTimer); _rlCountdownTimer = null; }
-    return;
-  }
-  const badge = $i('rlBadge');
-  if (!badge || badge.style.display === 'none') {
-    if (_rlCountdownTimer) { clearInterval(_rlCountdownTimer); _rlCountdownTimer = null; }
-    return;
-  }
-  const diff = (_rlInfo.resetsAt * 1000) - Date.now();
-  if (diff <= 0) {
-    // Limit reset — hide badge, clear storage
-    $i('rl-tt-countdown').textContent = t('rl.reset.done');
-    _rlClear();
-    return;
-  }
-  const h = Math.floor(diff / 3600000);
-  const m = Math.floor((diff % 3600000) / 60000);
-  $i('rl-tt-countdown').textContent = h > 0 ? `${h}${t('rl.time.h')} ${m}${t('rl.time.m')}` : `${m}${t('rl.time.m')}`;
-}
 // ── Clear badge + state (limit reset or dropped below threshold) ──
 function _rlClear() {
   const badge = $i('rlBadge');
-  if (badge) badge.style.display = 'none';
+  if (badge) {
+    badge.style.display = 'none';
+    badge.classList.remove('rl-crit', 'rl-ok');
+  }
   if (_rlCountdownTimer) { clearInterval(_rlCountdownTimer); _rlCountdownTimer = null; }
   _rlInfo = null;
   _rlLastAlertedPct = 0;
   closeRlModal();
   try { localStorage.removeItem(RL_STORAGE_KEY); } catch {}
+  try { localStorage.removeItem(RL_USAGE_KEY); } catch {}
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
