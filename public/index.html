@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Claude Code Studio — AI Chat & Agents</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%237c6cf6'/><text x='16' y='23' font-size='16' font-family='sans-serif' font-weight='700' fill='white' text-anchor='middle'>C</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18356,6 +18356,33 @@ function initMobUI() {
 function restoreDesktopPlaceholder() {
   const inp = $i('input');
   if (inp && _desktopPlaceholder) inp.placeholder = _desktopPlaceholder;
+}
+
+// ─── Keyboard-aware viewport (#164) ──────────────────────────────
+// `100dvh` follows the browser toolbars, NOT the on-screen keyboard: with the keyboard
+// open the layout keeps its full height and the bottom-anchored composer ends up under
+// it. Chrome/Android is told to shrink the layout viewport by `interactive-widget=
+// resizes-content` in the viewport meta. iOS Safari ignores that hint and reports the
+// keyboard ONLY through visualViewport, which is the band actually on screen — so while
+// an editable element has focus there, pin the app to that height.
+function _kbTypingTarget(el) {
+  if (!el) return false;
+  const tag = String(el.tagName || '').toUpperCase();
+  return tag === 'TEXTAREA' || tag === 'INPUT' || el.isContentEditable === true;
+}
+function syncKeyboardViewport(vv) {
+  if (!vv || !document.body) return;
+  const h = Math.round(vv.height || 0);
+  // A pinch-zoom shrinks the visual viewport too; the app must not shrink with it.
+  // 100px sits below every on-screen keyboard and above a browser toolbar shift.
+  const keyboard = vv.scale === 1 && h > 0 && h < window.innerHeight - 100 && _kbTypingTarget(document.activeElement);
+  document.body.style.height = keyboard ? h + 'px' : '';
+}
+if (window.visualViewport && window.visualViewport.addEventListener) {
+  window.visualViewport.addEventListener('resize', () => syncKeyboardViewport(window.visualViewport));
+  // iOS also pans the visual viewport while the keyboard animates; sometimes only the
+  // scroll event carries the settled height.
+  window.visualViewport.addEventListener('scroll', () => syncKeyboardViewport(window.visualViewport));
 }
 // Call after DOM is ready
 if (document.readyState === 'loading') {
