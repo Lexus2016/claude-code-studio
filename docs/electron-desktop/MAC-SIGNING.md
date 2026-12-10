@@ -11,8 +11,8 @@ Pinned by `test/mac-signing.test.js`.
 `electron-builder.yml`, `mac:` section:
 
 - **Targets `dmg` + `zip`, `arch: arm64` only.** macOS 27 does not run on Intel, and
-  Homebrew — the only supported macOS channel — moved Intel to Tier 3 in September
-  2026 (it keeps running there until September 2027). The arch is pinned in the config,
+  Homebrew moved Intel to Tier 3 in September 2026 (it keeps running there until
+  September 2027). The arch is pinned in the config,
   not only on the CI command line, so a local `npm run dist:mac` produces exactly what
   the release does.
 - **`hardenedRuntime: true`** — required for notarization.
@@ -180,8 +180,8 @@ cask bump moved to this Mac and can be deleted.
 
 ## Intel users already installed
 
-An Intel Mac on the last x64 version keeps working, but it will see newer versions in
-the cask. `brew upgrade` then stops with brew's own "depends on hardware architecture"
-error, which the in-app update log shows. That version cannot be told anything
-in-app: only a build that ships to Intel could carry such a notice. The cask no longer moves,
-so it sees no newer version; once it is disabled it stops answering at all.
+An Intel Mac on the last x64 version keeps working and is offered nothing newer in-app: the
+update feed has no x64 build, and only a build that ships to Intel could carry a notice. Since
+the cask is retired it no longer moves, so `brew upgrade --cask` finds no newer version either
+(the cask serves 8.1.0, which is arm64 only, so brew answers with its own "depends on hardware
+architecture" error); once the cask is disabled it stops answering at all.
