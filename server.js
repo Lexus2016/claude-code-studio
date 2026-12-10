@@ -104,6 +104,7 @@ const chatDefaults = require('./chat-defaults');
 // Post-run decisions of the single-agent loops: harvest a background task the agent
 // walked away from, and name an `error_max_turns` that did not come from our budget.
 const runContinuation = require('./run-continuation');
+const toolInput = require('./tool-input');
 // "Open in VS Code" (#63). Pure link/argv builder; the spawn half lives next to
 // the endpoint below, because only that half needs the filesystem.
 const editorLinks = require('./editor-links');
@@ -1309,9 +1310,23 @@ const stmts = {
   setTaskOutput: db.prepare(`UPDATE tasks SET task_output=?, updated_at=datetime('now') WHERE id=?`),
   cancelTask: db.prepare(`UPDATE tasks SET status='cancelled', failure_reason=?, updated_at=datetime('now') WHERE id=?`),
 };
+
 // Auto-sanitize ALL prepared statements — prevents "Too few parameter values"
 // on every code path (chat, tasks, queue, reconnect, telegram, etc.)
 for (const [name, stmt] of Object.entries(stmts)) wrapStmt(stmt, name);
+
+// ─── The one door for a tool call (release 9.0.0, track T1) ──────────────────────────────
+// A tool call reaches SQLite and the socket through these two functions and nowhere else, so how
+// much of it is kept is decided once, in tool-input.js. There used to be sixteen copies of
+// `.substring(0, 500)` / `.substring(0, 600)`; test/tool-input.test.js counts the doors and fails
+// when a seventeenth appears. `agentId` is the bot / agent that made the call, or null.
+function addToolRow(sessionId, name, input, agentId = null) {
+  try { stmts.addMsg.run(sessionId, 'assistant', 'tool', toolInput.toolRowContent(name, input), name, agentId, null, null); } catch {}
+}
+// The frame object, not a string: callers differ on how they send it (ws.send, broadcast, tab id).
+function toolFrame(name, input, extra) {
+  return { type: 'tool', tool: name, input: toolInput.toolFrameInput(name, input), ...extra };
+}
 
 function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
@@ -2176,7 +2191,7 @@ async function startTask(task) {
           },
         });
         for (const ev of (r.toolEvents || [])) {
-          try { stmts.addMsg.run(sessionId, 'assistant', 'tool', (ev.input || '').substring(0, 500), ev.name, null, null, null); } catch {}
+          addToolRow(sessionId, ev.name, ev.input);
         }
         if (r.fullText) {
           fullText += r.fullText;
@@ -2268,9 +2283,9 @@ async function startTask(task) {
             broadcastToSession(sessionId, { type: 'text', text: t, tabId: sessionId });
           })
           .onTool((name, inp) => {
-            try { stmts.addMsg.run(sessionId, 'assistant', 'tool', (inp || '').substring(0, 500), name, null, null, null); } catch {}
+            addToolRow(sessionId, name, inp);
             if (name !== 'ask_user' && name !== 'notify_user' && name !== 'set_ui_state') {
-              broadcastToSession(sessionId, { type: 'tool', tool: name, input: (inp || '').substring(0, 600), tabId: sessionId });
+              broadcastToSession(sessionId, toolFrame(name, inp, { tabId: sessionId }));
             }
           })
           .onSessionId(sid => { newCid = sid; currentTaskCid = sid; try { stmts.updateClaudeId.run(sid, sessionId); } catch {} })
@@ -4357,7 +4372,7 @@ async function runCliSingle(p) {
         // not about how this particular tool is rendered.
         runContinuation.applyBackgroundTool(bgState, name, inp);
         if (name === 'ask_user' || name === 'notify_user' || name === 'set_ui_state' || name === 'check_user_messages') {
-          try { stmts.addMsg.run(sessionId,'assistant','tool',(inp||'').substring(0,500),name,null,null,null); } catch {}
+          addToolRow(sessionId, name, inp);
           return;
         }
         // AskUserQuestion (the CLI's own question tool) deliberately falls through to the
@@ -4371,8 +4386,8 @@ async function runCliSingle(p) {
         // for older and future builds rather than a live path. Visible-but-unanswerable is
         // the honest behaviour — `claude -p` has stdin closed, so an answerable card would
         // be a lie. Do not add one back unless the CLI gains a way to receive the answer.
-        ws.send(JSON.stringify({ type:'tool', tool:name, input:(inp||'').substring(0,600), ...(tabId ? { tabId } : {}) }));
-        try { stmts.addMsg.run(sessionId,'assistant','tool',(inp||'').substring(0,500),name,null,null,null); } catch {}
+        ws.send(JSON.stringify(toolFrame(name, inp, tabId ? { tabId } : {})));
+        addToolRow(sessionId, name, inp);
       })
       .onSessionId(sid => { newCid = sid; try { stmts.updateClaudeId.run(sid, sessionId); } catch {} })
       .onRateLimit(info => {
@@ -4729,11 +4744,11 @@ async function runSshSingle(p) {
       .onTool((name, inp) => {
         runContinuation.applyBackgroundTool(bgState, name, inp);
         if (name === 'ask_user' || name === 'notify_user' || name === 'set_ui_state' || name === 'check_user_messages') {
-          try { stmts.addMsg.run(sessionId,'assistant','tool',(inp||'').substring(0,500),name,null,null,null); } catch {}
+          addToolRow(sessionId, name, inp);
           return;
         }
-        ws.send(JSON.stringify({ type:'tool', tool:name, input:(inp||'').substring(0,600), ...(tabId ? { tabId } : {}) }));
-        try { stmts.addMsg.run(sessionId,'assistant','tool',(inp||'').substring(0,500),name,null,null,null); } catch {}
+        ws.send(JSON.stringify(toolFrame(name, inp, tabId ? { tabId } : {})));
+        addToolRow(sessionId, name, inp);
       })
       .onSessionId(sid => { newCid = sid; try { stmts.updateClaudeId.run(sid, sessionId); } catch {} })
       .onRateLimit(info => {
@@ -5411,9 +5426,9 @@ async function runBotTurns(p, { bots, prompt, rosterBots }) {
         })
         .onTool((n, i) => {
           if (n !== 'ask_user' && n !== 'notify_user' && n !== 'set_ui_state') {
-            try { ws.send(JSON.stringify({ type: 'tool', tool: n, input: (i || '').substring(0, 600), agent: bot.id, ...(tabId ? { tabId } : {}) })); } catch {}
+            try { ws.send(JSON.stringify(toolFrame(n, i, { agent: bot.id, ...(tabId ? { tabId } : {}) }))); } catch {}
           }
-          try { stmts.addMsg.run(sessionId, 'assistant', 'tool', (i || '').substring(0, 500), n, bot.id, null, null); } catch {}
+          addToolRow(sessionId, n, i, bot.id);
         })
         .onResult(r => { botResult = r; })
         .onSessionId(sid => { botSession = sid; })
@@ -5697,7 +5712,7 @@ async function runMultiAgent(p) {
             sessionId: agentSessionId, model, maxTurns:agentTurnCap, systemPrompt:agentSp, mcpServers, allowedTools:agentTools, abortController, forkSession: agentFork, effort,
             extraEnv: agentInterruptEnv, extraSettings: agentInterruptSettings })
             .onText(t => { agentText+=t; { const _cb = (chatBuffers.get(sessionId) || '') + t; chatBuffers.set(sessionId, _cb.length > MAX_CHAT_BUFFER ? _cb.slice(-MAX_CHAT_BUFFER) : _cb); } try { ws.send(JSON.stringify({ type:'text', text:t, agent:agent.id, ...(tabId ? { tabId } : {}) })); } catch {} })
-            .onTool((n,i) => { if (n !== 'ask_user' && n !== 'notify_user' && n !== 'set_ui_state') { try { ws.send(JSON.stringify({ type:'tool', tool:n, input:(i||'').substring(0,600), agent:agent.id, ...(tabId ? { tabId } : {}) })); } catch {} } try { stmts.addMsg.run(sessionId,'assistant','tool',(i||'').substring(0,500),n,agent.id,null,null); } catch {} })
+            .onTool((n,i) => { if (n !== 'ask_user' && n !== 'notify_user' && n !== 'set_ui_state') { try { ws.send(JSON.stringify(toolFrame(n, i, { agent: agent.id, ...(tabId ? { tabId } : {}) }))); } catch {} } addToolRow(sessionId, n, i, agent.id); })
             .onResult(r => { agentResult = r; })
             .onSessionId(sid => { agentSessionId = sid; agentOwnsSession = true; }) // LOCAL — never the orchestrator's
             .onError(err => { agentErrored = true; try { ws.send(JSON.stringify({ type:'agent_status', agent:agent.id, status:`❌ ${err.substring(0,200)}`, ...(tabId ? { tabId } : {}) })); } catch {} _res(); })
@@ -8417,7 +8432,7 @@ function parseCliTranscript(raw, fallbackCwd) {
         else if (block.type === 'text' && block.text)
           msgs.push({ role: 'assistant', type: 'text', content: block.text, tool_name: null, ts });
         else if (block.type === 'tool_use' && block.name)
-          msgs.push({ role: 'assistant', type: 'tool', content: JSON.stringify(block.input || {}), tool_name: block.name, ts });
+          msgs.push({ role: 'assistant', type: 'tool', content: toolInput.toolRowContent(block.name, block.input || {}), tool_name: block.name, ts });
       }
     }
   }
@@ -10760,7 +10775,7 @@ async function processTelegramChat({ sessionId, text, userId, chatId, threadId, 
         },
       });
       for (const ev of r.toolEvents) {
-        try { stmts.addMsg.run(sessionId,'assistant','tool',(ev.input||'').substring(0,500),ev.name,null,null,null); } catch {}
+        addToolRow(sessionId, ev.name, ev.input);
       }
       if (r.fullThinking) { try { stmts.addMsg.run(sessionId,'assistant','thinking',r.fullThinking,null,null,null,null); } catch {} }
       if (r.fullText) {
@@ -12703,7 +12718,7 @@ wss.on('connection', (ws) => {
           },
         });
         for (const ev of r.toolEvents) {
-          try { stmts.addMsg.run(localSessionId,'assistant','tool',(ev.input||'').substring(0,500),ev.name,null,null,null); } catch {}
+          addToolRow(localSessionId, ev.name, ev.input);
         }
         if (r.fullThinking) { try { stmts.addMsg.run(localSessionId,'assistant','thinking',r.fullThinking,null,null,null,null); } catch {} }
         if (r.fullText) {

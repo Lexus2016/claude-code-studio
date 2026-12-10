@@ -33,6 +33,7 @@ const { findClaudeBin, cleanSessionName } = require('./claude-cli');
 const { agentsMdPreamble } = require('./agents-md');
 const { seedClaudeFirstRun, SKIP_BYPASS_WARNING_SETTINGS, claudeProjectsDir } = require('./claude-firstrun');
 const runContinuation = require('./run-continuation');
+const { toolRowContent, toolFrameInput } = require('./tool-input');
 // ONE definition of the socket name, imported — never a second copy of the string.
 const { TMUX_SOCKET } = require('./terminal-bridge');
 
@@ -1192,11 +1193,13 @@ async function runInteractiveSingle(params) {
                   sawOutput = true;
                   wsSend({ type: 'thinking', text: block.thinking });
                 } else if (block.type === 'tool_use') {
-                  const input = JSON.stringify(block.input || {}).substring(0, 600);
+                  // What is STORED and what goes on the wire are two different caps (tool-input.js);
+                  // the server's addToolRow caps the stored one again, which is a no-op by design.
+                  const input = toolRowContent(block.name, block.input || {});
                   toolEvents.push({ name: block.name, input });
                   runContinuation.applyBackgroundTool(bgState, block.name, block.input);
                   sawOutput = true;
-                  wsSend({ type: 'tool', tool: block.name, input });
+                  wsSend({ type: 'tool', tool: block.name, input: toolFrameInput(block.name, block.input || {}) });
                 }
               }
             }
@@ -1530,7 +1533,7 @@ function catchUpFromTranscript({ cid, startOffset = 0 } = {}) {
         } else if (block.type === 'thinking' && block.thinking) {
           out.events.push({ role: 'assistant', type: 'thinking', content: block.thinking, ts });
         } else if (block.type === 'tool_use') {
-          out.events.push({ role: 'assistant', type: 'tool', content: JSON.stringify(block.input || {}).substring(0, 600), tool_name: block.name, ts });
+          out.events.push({ role: 'assistant', type: 'tool', content: toolRowContent(block.name, block.input || {}), tool_name: block.name, ts });
         }
       }
     }
