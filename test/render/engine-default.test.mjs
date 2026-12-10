@@ -255,6 +255,7 @@ test('an engine picked while /api/version is pending is the engine the message l
     curAgent: 'single', curModel: 'sonnet', curMode: 'auto', curEffort: '', curWorkdir: '/p',
     activeSkills: new Set(), activeMcp: new Set(), replyTo: null, clearReply() {}, addMsg: box,
     setUserMsgText() {}, getTS: () => ({}), interruptSendMode: 'queue', autoSkillsMode: false,
+    queuedPillHtml: () => '',   // send() draws the queued pill through this since 9.0 (queue-send-now.test.js covers the pill); this test is about the engine
     $i: id => (id === 'versionBadge' ? null : { value: '50' }),
     syncBtn() {}, syncDefaultStar() {}, updInd() {}, loadBots() {}, _syncEditorLabels() {},
     loadChatDefaults: () => Promise.resolve(), applyChatDefaults() {}, _editorLabel: 'VS Code',

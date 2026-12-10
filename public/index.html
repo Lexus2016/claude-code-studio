@@ -1835,6 +1835,8 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
 .mq-label { line-height: 1; }
 .qd-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 11px; padding: 1px 3px; line-height: 1; border-radius: 3px; transition: color .12s, background .12s; display: inline-flex; align-items: center; }
 .qd-btn:hover { background: var(--s3); }
+.qd-btn.qd-now { color: #e0a030; font-weight: 600; padding: 1px 5px; }
+.qd-btn.qd-now:hover { background: rgba(224,160,48,.14); }
 .qd-edit:hover { color: var(--accent2); }
 .qd-del:hover { color: var(--red); }
 /* ─── Queue edit: expanded editor ─── */
@@ -5315,7 +5317,7 @@ const TRANSLATIONS = {
     'attach.file':'Додати файл (📎)',
     'drop.title':'Відпустіть, щоб прикріпити',
     'drop.hint':'Зображення та файли буде додано до повідомлення',
-    'queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
+    'queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
     'interrupt.label':'Відправити як:','interrupt.stream':'📩 Уточнити поточне','interrupt.queue':'📝 Нове завдання (черга)',
     'interrupt.pill.clarify':'Уточнити','interrupt.pill.queue':'Черга','interrupt.pill.clarify.tip':'Натисніть щоб переключити на режим черги','interrupt.pill.queue.tip':'Натисніть щоб переключити на режим уточнення',
     'interrupt.queued':'Уточнення надіслано','interrupt.delivered':'Доставлено до Claude','interrupt.expired':'Завдання завершено',
@@ -5776,7 +5778,7 @@ const TRANSLATIONS = {
     'attach.file':'Attach file (📎)',
     'drop.title':'Drop to attach',
     'drop.hint':'Images and files will be added to your message',
-    'queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
+    'queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
     'interrupt.label':'Send as:','interrupt.stream':'📩 Clarify current','interrupt.queue':'📝 New task (queue)',
     'interrupt.pill.clarify':'Clarify','interrupt.pill.queue':'Queue','interrupt.pill.clarify.tip':'Click to switch to queue mode','interrupt.pill.queue.tip':'Click to switch to clarify mode',
     'interrupt.queued':'Clarification sent','interrupt.delivered':'Delivered to Claude','interrupt.expired':'Task ended',
@@ -6237,7 +6239,7 @@ const TRANSLATIONS = {
     'attach.file':'Прикрепить файл (📎)',
     'drop.title':'Отпустите, чтобы прикрепить',
     'drop.hint':'Изображения и файлы будут добавлены к сообщению',
-    'queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
+    'queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
     'interrupt.label':'Отправить как:','interrupt.stream':'📩 Уточнить текущее','interrupt.queue':'📝 Новая задача (очередь)',
     'interrupt.pill.clarify':'Уточнить','interrupt.pill.queue':'Очередь','interrupt.pill.clarify.tip':'Нажмите чтобы переключить на режим очереди','interrupt.pill.queue.tip':'Нажмите чтобы переключить на режим уточнения',
     'interrupt.queued':'Уточнение отправлено','interrupt.delivered':'Доставлено в Claude','interrupt.expired':'Задание завершено',
@@ -6666,7 +6668,7 @@ const TRANSLATIONS = {
     "editor.opened":"Ouvert dans {{editor}}",
     "editor.hint":"Si rien ne s’est ouvert, {{editor}} n’est pas installé sur cette machine (un projet distant nécessite aussi l’extension Remote-SSH).",
     "editor.failed":"Impossible d’ouvrir dans {{editor}}","chip.remove":"Retirer","attach.file":"Joindre un fichier (📎)",
-    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
+    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
     "queue.del.title":"Retirer de la file","interrupt.label":"Envoyer comme :","interrupt.stream":"📩 Clarifier en cours","interrupt.queue":"📝 Nouvelle tâche (file d'attente)",
     "interrupt.pill.clarify":"Clarifier","interrupt.pill.queue":"File d'attente","interrupt.pill.clarify.tip":"Cliquez pour passer en mode file d'attente",
     "interrupt.pill.queue.tip":"Cliquez pour passer en mode clarification","interrupt.queued":"Clarification envoyée","interrupt.delivered":"Remis à Claude","interrupt.expired":"Tâche terminée",
@@ -7025,7 +7027,7 @@ const TRANSLATIONS = {
     "editor.opened":"נפתח ב־{{editor}}",
     "editor.hint":"אם דבר לא נפתח — {{editor}} אינו מותקן במחשב הזה (פרויקט מרוחק דורש גם את התוסף Remote-SSH).",
     "editor.failed":"לא ניתן לפתוח ב־{{editor}}","chip.remove":"הסרה","attach.file":"צירוף קובץ (📎)","drop.title":"שחררו כאן לצירוף",
-    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
+    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
     "interrupt.queue":"📝 משימה חדשה (תור)","interrupt.pill.clarify":"הבהרה","interrupt.pill.queue":"תור","interrupt.pill.clarify.tip":"לחצו למעבר למצב תור",
     "interrupt.pill.queue.tip":"לחצו למעבר למצב הבהרה","interrupt.queued":"ההבהרה נשלחה","interrupt.delivered":"נמסר ל-Claude","interrupt.expired":"המשימה הסתיימה","agents.title":"Agents פעילים",
     "sess.fork":"יצירת עותק של הצ'אט הזה עם אותה היסטוריית Claude","sess.fork.na":"פיצול לא זמין — אין סשן Claude CLI","sess.forked":"הסשן פוצל","sess.delete.tip":"מחיקת צ'אט",
@@ -8991,6 +8993,7 @@ function handleWsMsg(d) {
         // that were unexpectedly queued (race: send() saw tab.generating=false
         // but server's _tabBusy was already true from processing next queue item).
         msgsEl.querySelectorAll('.mw[data-queue-id]').forEach(el => {
+          if (el.dataset.queueNow) return;   // being sent now (sendQueuedNow): its badge is not a queue pill
           if (!stillQueued.has(el.dataset.queueId)) {
             const q = el.querySelector('.msg-queued');
             if (q) q.remove();
@@ -9000,7 +9003,7 @@ function handleWsMsg(d) {
             // send() added it thinking the tab was free, but server queued it.
             const qb = document.createElement('div');
             qb.className = 'msg-queued';
-            qb.innerHTML = `<span class="mq-label">${t('queue.label')}</span><button class="qd-btn qd-edit" onclick="editQueuedMsg(this)" title="${t('queue.edit.title')}">✏</button><button class="qd-btn qd-del" onclick="deleteQueuedMsg(this)" title="${t('queue.del.title')}">✕</button>`;
+            qb.innerHTML = queuedPillHtml();
             el.appendChild(qb);
           }
         });
@@ -9026,7 +9029,7 @@ function handleWsMsg(d) {
             }
             const qb = document.createElement('div');
             qb.className = 'msg-queued';
-            qb.innerHTML = `<span class="mq-label">${t('queue.label')}</span><button class="qd-btn qd-edit" onclick="editQueuedMsg(this)" title="${t('queue.edit.title')}">✏</button><button class="qd-btn qd-del" onclick="deleteQueuedMsg(this)" title="${t('queue.del.title')}">✕</button>`;
+            qb.innerHTML = queuedPillHtml();
             w.appendChild(qb);
           }
         }
@@ -9040,9 +9043,29 @@ function handleWsMsg(d) {
         const qrTabId = d.tabId || null;
         if (qrTabId && qrTabId !== activeTabId) break;
         const el = msgsEl.querySelector(`.mw[data-queue-id="${CSS.escape(d.queueId)}"]`);
-        if (el) { el.style.transition = 'opacity .2s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }
+        if (el && el.dataset.queueNow) { delete el.dataset.queueId; delete el.dataset.queueNow; }   // sent now: it stays, as the clarification
+        else if (el) { el.style.transition = 'opacity .2s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }
       }
       break;
+
+    case 'queue_send_now_result': {
+      // ok: nothing to do, the badge already says it. Not ok: undo what sendQueuedNow drew.
+      if (d.ok) break;
+      const qTab = d.tabId || null;
+      if (qTab && qTab !== activeTabId) break;
+      const el = msgsEl.querySelector(`.mw[data-queue-id="${CSS.escape(d.queueId)}"]`);
+      if (!el) break;
+      el.querySelector('.msg-interrupt')?.remove();
+      delete el.dataset.queueNow;
+      if (d.reason === 'unsupported') {
+        // Still queued on the server: put the pill back and say why it did not go.
+        if (!el.querySelector('.msg-queued')) { const q = document.createElement('div'); q.className = 'msg-queued'; q.innerHTML = queuedPillHtml(); el.appendChild(q); }
+        toast(t('queue.now.unsupported'), true);
+      }
+      // 'gone': the turn ended and the message already started as a normal one — a plain bubble is right.
+      else if (d.reason === 'gone') { delete el.dataset.queueId; }
+      break;
+    }
 
     case 'queue_edited':
       break;
@@ -13038,7 +13061,7 @@ async function send() {
   if (tabIsGenerating) {
     const q = document.createElement('div');
     q.className = 'msg-queued';
-    q.innerHTML = `<span class="mq-label">${t('queue.label')}</span><button class="qd-btn qd-edit" onclick="editQueuedMsg(this)" title="${t('queue.edit.title')}">✏</button><button class="qd-btn qd-del" onclick="deleteQueuedMsg(this)" title="${t('queue.del.title')}">✕</button>`;
+    q.innerHTML = queuedPillHtml();
     msgEl.appendChild(q);
   } else {
     // Auto-create a tab if project is active but no tab is open
@@ -13210,6 +13233,44 @@ function cancelQueueEdit(btn) {
   msgDiv.className = 'msg';
   msgDiv.textContent = originalText;
   editor.replaceWith(msgDiv);
+}
+
+// The pill on a queued message: label, edit, "send now", delete. One builder for the three places
+// that draw it (send(), and the two queue_update repaints) — three copies is how one of them
+// would miss the new button.
+function queuedPillHtml() {
+  const proj = curProjectId ? projects.find(p => p.id === curProjectId) : null;
+  // "Send now" delivers the message as a clarification into the turn that is running, which a
+  // remote (SSH) run cannot take: the composer hides its Clarify pill for the same reason, and the
+  // server refuses it too (`unsupported`) in case this page was stale.
+  const now = proj?.isRemote ? '' :
+    `<button class="qd-btn qd-now" onclick="sendQueuedNow(this)" title="${escH(t('queue.now.title'))}">⚡ ${escH(t('queue.now'))}</button>`;
+  return `<span class="mq-label">${t('queue.label')}</span>` +
+    `<button class="qd-btn qd-edit" onclick="editQueuedMsg(this)" title="${t('queue.edit.title')}">✏</button>` +
+    now +
+    `<button class="qd-btn qd-del" onclick="deleteQueuedMsg(this)" title="${t('queue.del.title')}">✕</button>`;
+}
+
+// "Send now": the queued message stops waiting for the end of the turn and goes in as a
+// clarification of the running one. The bubble turns into the badge a Clarify-mode send would have
+// drawn; the server answers `queue_removed` + `interrupt_queued` (the badge is matched like any
+// other) and a `queue_send_now_result` that says whether it worked.
+function sendQueuedNow(btn) {
+  const msgEl = btn.closest('.mw');
+  if (!msgEl || !msgEl.dataset.queueId || msgEl.dataset.queueNow) return;   // a second click is not a second send
+  if (!ws || ws.readyState !== 1) { toast(t('toast.no_connection'), true); return; }
+  const queueId = msgEl.dataset.queueId;
+  // data-queue-id STAYS until the server confirms: a queue_update that lands first would otherwise
+  // find no bubble for an item still in the queue and draw a duplicate. data-queue-now is what the
+  // queue handlers read to leave this bubble alone.
+  msgEl.dataset.queueNow = '1';
+  msgEl.querySelector('.msg-queued')?.remove();
+  const badge = document.createElement('div');
+  badge.className = 'msg-interrupt';
+  badge.dataset.interruptId = queueId;
+  badge.innerHTML = `<span class="mq-label">${t('interrupt.queued') || 'Clarification sent'}</span>`;
+  msgEl.appendChild(badge);
+  ws.send(JSON.stringify({ type: 'queue_send_now', queueId, tabId: activeTabId }));
 }
 
 function deleteQueuedMsg(btn) {
