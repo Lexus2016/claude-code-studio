@@ -13,11 +13,11 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const NAMES = ['relabelToolGroups', '_rebaseTimeline', '_mwSearchText', 'turnSegments', 'toolCategory', 'toolGroupCounts', '_grouped', '_markTimelineStale', '_copyToolLog',
-  '_bubbleText', '_toolRowEl', '_toolGroupEl', '_toolGroupUpdate', '_toolGroupLoadInputs', 'syncTurnBody', 'paintTurnBody',
+  '_bubbleText', '_toolRowEl', '_toolRowMark', 'toolGroupErrors', '_toolGroupEl', '_toolGroupUpdate', '_toolGroupLoadInputs', 'syncTurnBody', 'paintTurnBody',
   '_toolLabel', '_toolInputBrief', '_shortenPath', '_hasTimeline'];
 function load() {
   const calls = { md: 0, st: 0, fetches: [], mdOpts: [] };
-  const labels = { 'tg.cmd': 'Commands', 'tg.read': 'Reads', 'tg.edit': 'Edits', 'tg.mcp': 'Integrations', 'tg.other': 'Other' };
+  const labels = { 'tg.cmd': 'Commands', 'tg.read': 'Reads', 'tg.edit': 'Edits', 'tg.mcp': 'Integrations', 'tg.other': 'Other', 'tg.err': 'Errors', 'tg.failed': 'failed' };
   Object.assign(globalThis, {
     document: makeDocument(),
     t: k => labels[k] || k,
@@ -520,3 +520,169 @@ test('the relabel is wired to the language switch (I18N_RERENDER) and is a top-l
   assert.ok(/\nfunction relabelToolGroups\(/.test(page), 'it is called through window[name], so it must be a global function declaration');
 });
 
+
+// ───────────────────────── what a call answered (release 9.0.0, T3b) ─────────────────────────
+test('toolGroupErrors: only a call KNOWN to have failed counts; unknown, fine and garbage count for nothing', () => {
+  load();
+  assert.strictEqual(toolGroupErrors([{ err: true }, { err: true }, { err: false }, { err: null }, {}, null, undefined, { err: 1 }, { err: 'true' }]), 2);
+  assert.strictEqual(toolGroupErrors([]), 0);
+  assert.strictEqual(toolGroupErrors(undefined), 0);
+  assert.strictEqual(toolGroupErrors('nope'), 0);
+});
+
+test('the group head says "Errors: N" in the same Label: N form, and a group with a failure never shows the tick', () => {
+  load();
+  const mw = bubble();
+  const log = [call('Bash', 0, { err: true }), call('Bash', 0, { err: false }), call('Edit', 0, { err: true }), call('Read', 0, { err: null })];
+  syncTurnBody(mw, 'done', log, { live: false });
+  const g = mw.querySelector('.tool-group');
+  assert.strictEqual(g.querySelector('.tg-summary').textContent, 'Commands: 2 · Reads: 1 · Edits: 1');
+  assert.strictEqual(g.querySelector('.tg-err').textContent, '· Errors: 2');
+  assert.strictEqual(g.classList.contains('has-err'), true);
+  assert.strictEqual(g.querySelector('.tg-state').textContent, '⚠', 'finished WITH failures: a warning, not a tick');
+  // no failures: exactly as before 9.0 — a tick and an empty (hidden) errors slot
+  const ok = bubble();
+  syncTurnBody(ok, 'done', [call('Bash', 0, { err: false }), call('Read', 0, { err: null })], { live: false });
+  const og = ok.querySelector('.tool-group');
+  assert.deepStrictEqual([og.querySelector('.tg-state').textContent, og.querySelector('.tg-err').textContent, og.classList.contains('has-err')], ['✓', '', false]);
+});
+
+test('a failure that arrives while the group is still running shows at once, and the group stays "running"', () => {
+  load();
+  const mw = bubble();
+  const log = [call('Bash', 3), call('Bash', 3)];
+  syncTurnBody(mw, 'AAA', log, { live: true });
+  log[0].err = true;                                                   // what the tool_result handler does
+  syncTurnBody(mw, 'AAA', log, { live: true });
+  const g = mw.querySelector('.tool-group');
+  assert.deepStrictEqual([g.querySelector('.tg-err').textContent, g.classList.contains('running'), g.querySelector('.tg-state').textContent], ['· Errors: 1', true, '']);
+  syncTurnBody(mw, 'AAA\n\nand then', log, { live: true });            // text followed: finished, with a failure
+  assert.strictEqual(g.querySelector('.tg-state').textContent, '⚠');
+});
+
+test('a failed row is marked IN TEXT and shows the line that says what went wrong; a fine or unknown one shows nothing', () => {
+  load();
+  const mw = bubble();
+  const bad = call('Bash', 0, { brief: 'make', err: true, errBrief: 'Exit code 2 — make: *** [all] Error 1' });
+  const fine = call('Read', 0, { err: false, errBrief: 'a preview a success must never show' });
+  const unknown = call('Edit', 0, { err: null });
+  syncTurnBody(mw, 'x', [bad, fine, unknown], { live: false });
+  const items = mw.querySelectorAll('.tool-live-item');
+  const view = i => [items[i].classList.contains('failed'), items[i].querySelector('.tl-fail').textContent, items[i].querySelector('.tl-errline').textContent];
+  assert.deepStrictEqual(view(0), [true, 'failed', 'Exit code 2 — make: *** [all] Error 1']);
+  assert.deepStrictEqual(view(1), [false, '', ''], 'a success never shows a preview, even if one were present on the entry');
+  assert.deepStrictEqual(view(2), [false, '', '']);
+});
+
+test('a row already on screen is marked when its answer arrives, without a repaint of anything else', () => {
+  const c = load();
+  const mw = bubble();
+  const e = call('Bash', 0, { brief: 'make' });
+  syncTurnBody(mw, 'x', [e], { live: true });
+  const item = mw.querySelector('.tool-live-item');
+  assert.strictEqual(item.classList.contains('failed'), false);
+  const md = c.md;
+  e.err = true; e.errBrief = 'boom';                                   // what the tool_result handler does…
+  _toolRowMark(e);                                                     // …and then this
+  assert.deepStrictEqual([item.classList.contains('failed'), item.querySelector('.tl-fail').textContent, item.querySelector('.tl-errline').textContent], [true, 'failed', 'boom']);
+  assert.strictEqual(c.md, md, 'no paragraph was repainted');
+  _toolRowMark(undefined); _toolRowMark({});                           // an entry with no row yet is not an error
+});
+
+test('XSS: a failure line is text, never markup — in the row and in the head', () => {
+  load();
+  const evil = ['<img src=x onerror=alert(1)>', '<script>alert(2)</script>', '</div><div class="tool-group">', 'a&lt;b'];
+  const mw = bubble();
+  syncTurnBody(mw, 'x', evil.map(n => call(n, 0, { err: true, errBrief: n })), { live: false });
+  const body = mw.querySelector('.msg');
+  assert.deepStrictEqual(foreignTags(body), [], 'no element the page did not create');
+  assert.deepStrictEqual(body.querySelectorAll('.tl-errline').map(r => r.textContent), evil);
+  assert.strictEqual(body.querySelectorAll('.tool-group').length, 1, 'a failure line that looks like our markup did not forge a second group');
+  assert.strictEqual(body.querySelector('.tg-err').textContent, '· Errors: 4', 'the head carries a count, not a line');
+});
+
+test('a language switch relabels the "Errors" head and the "failed" marks as well', () => {
+  load();
+  const mw = bubble();
+  syncTurnBody(mw, 'x', [call('Bash', 0, { err: true, errBrief: 'boom' })], { live: false });
+  const g = mw.querySelector('.tool-group');
+  globalThis.t = k => ({ 'tg.cmd': 'Команди', 'tg.err': 'Помилки', 'tg.failed': 'помилка' }[k] || k);
+  document.querySelectorAll = () => mw.querySelectorAll('.tool-group');
+  relabelToolGroups();
+  assert.deepStrictEqual([g.querySelector('.tg-err').textContent, g.querySelector('.tl-fail').textContent, g.querySelector('.tl-errline').textContent], ['· Помилки: 1', 'помилка', 'boom']);
+});
+
+test('opening a stored group fills in the reason for a FAILED call only — a success\'s preview is never shown, even if the endpoint sent one', async () => {
+  const c = load();
+  c.reply = () => ({ ok: true, json: async () => [
+    { id: 11, tool_name: 'Bash', content: '{"command":"make"}', tool_error: 1, tool_brief: 'Exit code 2 — make: failed' },
+    { id: 12, tool_name: 'Bash', content: '{"command":"env"}', tool_error: 0, tool_brief: 'TOKEN=SECRET' },
+    { id: 13, tool_name: 'Edit', content: '{"file_path":"/a"}', tool_error: null, tool_brief: 'also not shown' },
+  ] });
+  const mw = bubble();
+  const log = [call('Bash', 0, { id: 11, input: undefined, err: true }), call('Bash', 0, { id: 12, input: undefined, err: false }), call('Edit', 0, { id: 13, input: undefined, err: null })];
+  log.forEach(e => { delete e.input; });
+  syncTurnBody(mw, 'x', log, { live: false });
+  mw.querySelector('.tg-head').onclick();                              // open
+  await new Promise(r => setImmediate(r));
+  const items = mw.querySelectorAll('.tool-live-item');
+  assert.deepStrictEqual(items.map(i => i.querySelector('.tl-errline').textContent), ['Exit code 2 — make: failed', '', '']);
+  assert.ok(!JSON.stringify(mw.innerHTML).includes('SECRET'));
+  // …and not even kept on the entry: the display guard would hide it, but a preview that exists in memory is one
+  // a later change can show
+  assert.deepStrictEqual(log.map(e => e.errBrief), ['Exit code 2 — make: failed', undefined, undefined]);
+});
+
+// The WebSocket handler is 600 lines of page; its `tool_result` case is lifted as source and run with the
+// page's own helpers handed in, so this tests the real statements.
+function loadToolResultCase() {
+  const page = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../public/index.html'), 'utf8');
+  const from = page.indexOf("    case 'tool_result': {");
+  const to = page.indexOf("    case 'thinking':", from);
+  assert.ok(from > 0 && to > from, "the tool_result case is gone from handleWsMsg");
+  const src = page.slice(from, to);
+  return { src, run: new Function('d', 'tabId', 'tabState', '_grouped', '_toolRowMark', '_scheduleStreamRender', `switch (d.type) {\n${src}\n}`) };
+}
+
+test('handleWsMsg tool_result: the answer lands on the call with the same id, in that tab only, and the head is repainted', () => {
+  load();
+  const { run } = loadToolResultCase();
+  const marks = [], repaints = [];
+  const mk = () => [{ useId: 'toolu_A', g: 1 }, { useId: 'toolu_B', g: 1 }, { useId: null, g: 1 }];
+  const tabState = { T1: { _toolLog: mk() }, T2: { _toolLog: mk() } };
+  const go = (d, tab) => run(d, tab, tabState, _grouped, e => marks.push(e), id => repaints.push(id));
+  go({ type: 'tool_result', id: 'toolu_B', isError: true, brief: 'Exit code 1 — x' }, 'T1');
+  assert.deepStrictEqual(tabState.T1._toolLog.map(e => [e.err, e.errBrief]), [[undefined, undefined], [true, 'Exit code 1 — x'], [undefined, undefined]]);
+  assert.deepStrictEqual(tabState.T2._toolLog.map(e => e.err), [undefined, undefined, undefined], 'another tab is not touched');
+  assert.deepStrictEqual([marks.length, repaints], [1, ['T1']]);
+  go({ type: 'tool_result', id: 'toolu_B', isError: false, brief: 'a stale preview' }, 'T1');
+  assert.deepStrictEqual([tabState.T1._toolLog[1].err, tabState.T1._toolLog[1].errBrief], [false, ''], 'a later answer replaces it, and a success keeps no preview');
+});
+
+test('handleWsMsg tool_result: a frame for nothing this page recorded is dropped — no tab, no id, no log, no match', () => {
+  load();
+  const { run } = loadToolResultCase();
+  const touched = [];
+  const tabState = { T1: { _toolLog: [{ useId: 'toolu_A', g: 1 }] }, T3: {} };
+  const go = (d, tab) => run(d, tab, tabState, _grouped, e => touched.push(e), id => touched.push(id));
+  go({ type: 'tool_result', id: 'toolu_A', isError: true, brief: 'x' }, 'NOPE');   // a tab this page has no state for
+  go({ type: 'tool_result', isError: true, brief: 'x' }, 'T1');                     // no id
+  go({ type: 'tool_result', id: 'toolu_ZZZ', isError: true, brief: 'x' }, 'T1');    // an id nobody announced
+  go({ type: 'tool_result', id: 'toolu_A', isError: true, brief: 'x' }, 'T3');      // a tab with no log
+  assert.deepStrictEqual(touched, []);
+  assert.strictEqual(tabState.T1._toolLog[0].err, undefined);
+  assert.ok(!('NOPE' in tabState), 'reading a tab must not mint its state');
+  // a log that is not a timeline (an agent turn) still records the answer but does not repaint a bubble that is not a timeline
+  const t2 = { T4: { _toolLog: [{ useId: 'toolu_A' }] } };                           // no `g`: not grouped
+  const r = [];
+  run({ type: 'tool_result', id: 'toolu_A', isError: true, brief: 'x' }, 'T4', t2, _grouped, () => {}, id => r.push(id));
+  assert.deepStrictEqual(r, [], 'no repaint for a log that is not drawn as a timeline');
+});
+
+test('the page records the CLI id of every call the timeline draws, and reload skips the tools it never showed', () => {
+  const page = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../public/index.html'), 'utf8');
+  assert.strictEqual((page.match(/\.push\(\{ useId: d\.id \|\| null, tool: d\.tool \|\| 'tool'/g) || []).length, 2, 'the visible-timeline push and the background push carry useId (the agent panel has no head to count in)');
+  assert.ok(page.includes("if (_HIDDEN_TOOLS.has(tn)) continue;"), 'a hidden tool is not a call of the timeline on reload');
+  assert.ok(/const _HIDDEN_TOOLS = new Set\(\['ask_user', 'notify_user', 'set_ui_state', 'check_user_messages'\]\)/.test(page));
+  assert.ok(page.includes("err: raw[j].tool_error === 1 ? true : raw[j].tool_error === 0 ? false : null"), 'reload reads tool_error: 1 / 0 / unknown');
+});

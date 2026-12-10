@@ -969,6 +969,10 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
   white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow-y: auto;
   scrollbar-width: thin; scrollbar-color: rgba(139,148,158,.12) transparent;
 }
+.tl-row .tl-fail { flex-shrink: 0; color: var(--red); font-size: 10px; font-weight: 600; }
+.tl-row .tl-fail:empty { display: none; }
+.tl-errline { margin: 1px 0 2px 48px; color: var(--red); opacity: .85; font-family: var(--font-mono); font-size: 10px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-errline:empty { display: none; }
 .tool-live-item.expanded .tl-detail { display: block; }
 .tool-live-item.expanded .tl-chevron { transform: rotate(90deg); opacity: .5; }
 
@@ -1850,6 +1854,7 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
 .tg-summary { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tg-err { color: var(--red); white-space: nowrap; }
 .tg-err:empty { display: none; }
+.tool-group.has-err .tg-state { color: var(--red); }
 .tg-chev { margin-left: auto; opacity: .6; transition: transform .15s; }
 .tool-group.collapsed .tg-chev { transform: rotate(-90deg); }
 .tool-group.collapsed .tg-body { display: none; }
@@ -5336,7 +5341,7 @@ const TRANSLATIONS = {
     'attach.file':'Додати файл (📎)',
     'drop.title':'Відпустіть, щоб прикріпити',
     'drop.hint':'Зображення та файли буде додано до повідомлення',
-    'tg.cmd':'Команди','tg.read':'Читання','tg.edit':'Зміни','tg.mcp':'Інтеграції','tg.other':'Інше','queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
+    'tg.cmd':'Команди','tg.read':'Читання','tg.edit':'Зміни','tg.mcp':'Інтеграції','tg.other':'Інше','tg.err':'Помилки','tg.failed':'помилка','queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
     'interrupt.label':'Відправити як:','interrupt.stream':'📩 Уточнити поточне','interrupt.queue':'📝 Нове завдання (черга)',
     'interrupt.pill.clarify':'Уточнити','interrupt.pill.queue':'Черга','interrupt.pill.clarify.tip':'Натисніть щоб переключити на режим черги','interrupt.pill.queue.tip':'Натисніть щоб переключити на режим уточнення',
     'interrupt.queued':'Уточнення надіслано','interrupt.delivered':'Доставлено до Claude','interrupt.expired':'Завдання завершено',
@@ -5797,7 +5802,7 @@ const TRANSLATIONS = {
     'attach.file':'Attach file (📎)',
     'drop.title':'Drop to attach',
     'drop.hint':'Images and files will be added to your message',
-    'tg.cmd':'Commands','tg.read':'Reads','tg.edit':'Edits','tg.mcp':'Integrations','tg.other':'Other','queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
+    'tg.cmd':'Commands','tg.read':'Reads','tg.edit':'Edits','tg.mcp':'Integrations','tg.other':'Other','tg.err':'Errors','tg.failed':'failed','queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
     'interrupt.label':'Send as:','interrupt.stream':'📩 Clarify current','interrupt.queue':'📝 New task (queue)',
     'interrupt.pill.clarify':'Clarify','interrupt.pill.queue':'Queue','interrupt.pill.clarify.tip':'Click to switch to queue mode','interrupt.pill.queue.tip':'Click to switch to clarify mode',
     'interrupt.queued':'Clarification sent','interrupt.delivered':'Delivered to Claude','interrupt.expired':'Task ended',
@@ -6258,7 +6263,7 @@ const TRANSLATIONS = {
     'attach.file':'Прикрепить файл (📎)',
     'drop.title':'Отпустите, чтобы прикрепить',
     'drop.hint':'Изображения и файлы будут добавлены к сообщению',
-    'tg.cmd':'Команды','tg.read':'Чтение','tg.edit':'Правки','tg.mcp':'Интеграции','tg.other':'Прочее','queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
+    'tg.cmd':'Команды','tg.read':'Чтение','tg.edit':'Правки','tg.mcp':'Интеграции','tg.other':'Прочее','tg.err':'Ошибки','tg.failed':'ошибка','queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
     'interrupt.label':'Отправить как:','interrupt.stream':'📩 Уточнить текущее','interrupt.queue':'📝 Новая задача (очередь)',
     'interrupt.pill.clarify':'Уточнить','interrupt.pill.queue':'Очередь','interrupt.pill.clarify.tip':'Нажмите чтобы переключить на режим очереди','interrupt.pill.queue.tip':'Нажмите чтобы переключить на режим уточнения',
     'interrupt.queued':'Уточнение отправлено','interrupt.delivered':'Доставлено в Claude','interrupt.expired':'Задание завершено',
@@ -6687,7 +6692,7 @@ const TRANSLATIONS = {
     "editor.opened":"Ouvert dans {{editor}}",
     "editor.hint":"Si rien ne s’est ouvert, {{editor}} n’est pas installé sur cette machine (un projet distant nécessite aussi l’extension Remote-SSH).",
     "editor.failed":"Impossible d’ouvrir dans {{editor}}","chip.remove":"Retirer","attach.file":"Joindre un fichier (📎)",
-    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","tg.cmd":"Commandes","tg.read":"Lectures","tg.edit":"Modifications","tg.mcp":"Intégrations","tg.other":"Autres","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
+    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","tg.cmd":"Commandes","tg.read":"Lectures","tg.edit":"Modifications","tg.mcp":"Intégrations","tg.other":"Autres","tg.err":"Erreurs","tg.failed":"échec","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
     "queue.del.title":"Retirer de la file","interrupt.label":"Envoyer comme :","interrupt.stream":"📩 Clarifier en cours","interrupt.queue":"📝 Nouvelle tâche (file d'attente)",
     "interrupt.pill.clarify":"Clarifier","interrupt.pill.queue":"File d'attente","interrupt.pill.clarify.tip":"Cliquez pour passer en mode file d'attente",
     "interrupt.pill.queue.tip":"Cliquez pour passer en mode clarification","interrupt.queued":"Clarification envoyée","interrupt.delivered":"Remis à Claude","interrupt.expired":"Tâche terminée",
@@ -7046,7 +7051,7 @@ const TRANSLATIONS = {
     "editor.opened":"נפתח ב־{{editor}}",
     "editor.hint":"אם דבר לא נפתח — {{editor}} אינו מותקן במחשב הזה (פרויקט מרוחק דורש גם את התוסף Remote-SSH).",
     "editor.failed":"לא ניתן לפתוח ב־{{editor}}","chip.remove":"הסרה","attach.file":"צירוף קובץ (📎)","drop.title":"שחררו כאן לצירוף",
-    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","tg.cmd":"פקודות","tg.read":"קריאות","tg.edit":"עריכות","tg.mcp":"אינטגרציות","tg.other":"אחר","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
+    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","tg.cmd":"פקודות","tg.read":"קריאות","tg.edit":"עריכות","tg.mcp":"אינטגרציות","tg.other":"אחר","tg.err":"שגיאות","tg.failed":"נכשל","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
     "interrupt.queue":"📝 משימה חדשה (תור)","interrupt.pill.clarify":"הבהרה","interrupt.pill.queue":"תור","interrupt.pill.clarify.tip":"לחצו למעבר למצב תור",
     "interrupt.pill.queue.tip":"לחצו למעבר למצב הבהרה","interrupt.queued":"ההבהרה נשלחה","interrupt.delivered":"נמסר ל-Claude","interrupt.expired":"המשימה הסתיימה","agents.title":"Agents פעילים",
     "sess.fork":"יצירת עותק של הצ'אט הזה עם אותה היסטוריית Claude","sess.fork.na":"פיצול לא זמין — אין סשן Claude CLI","sess.forked":"הסשן פוצל","sess.delete.tip":"מחיקת צ'אט",
@@ -8382,7 +8387,7 @@ function handleWsMsg(d) {
         // as a group between the paragraphs around it. An agent-tagged call (multi-agent, bots) keeps the
         // panel it always had, and so does a turn that already holds one.
         if (!d.agent && (!streaming.toolLog.length || _grouped(streaming.toolLog))) {
-          streaming.toolLog.push({ tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '', g: 1, at: streaming.toolLog.stale ? null : streaming.txt.length });
+          streaming.toolLog.push({ useId: d.id || null, tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '', g: 1, at: streaming.toolLog.stale ? null : streaming.txt.length });
           const _tlTs = getTS(tabId); _tlTs._mdDirty = true; _flushStreamRender(tabId);   // a new group shows now, not 100 ms later
         } else {
           streaming.toolLog.push({ tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '' });
@@ -8393,11 +8398,27 @@ function handleWsMsg(d) {
       } else {
         // Background tab — accumulate tool log for restoration on tab switch
         const ts = getTS(tabId); if (!ts._toolLog) ts._toolLog = [];
-        ts._toolLog.push({ tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '',
+        ts._toolLog.push({ useId: d.id || null, tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '',
           ...(!d.agent && (!ts._toolLog.length || _grouped(ts._toolLog)) ? { g: 1, at: ts._toolLog.stale ? null : (ts.curTxt || '').length } : {}) });
         ts.curAgent = d.agent || null; // which bot is speaking — needed to restore the badge on tab switch
       }
       break;
+
+    case 'tool_result': {
+      // What a call ANSWERED (9.0.0, T3). It belongs to the call this page recorded with the same id, in THIS
+      // tab's log (the visible and the background paths are the same array: `streaming.toolLog` is the active
+      // tab's `_toolLog`). A frame for a call this page never recorded — an older turn, a hidden tool, another
+      // client's — finds nothing and is dropped. Read without minting a tab state.
+      const ts = tabState[tabId];
+      const e = ts && Array.isArray(ts._toolLog) && d.id ? ts._toolLog.find(c => c && c.useId === d.id) : null;
+      if (e) {
+        e.err = d.isError === true;
+        e.errBrief = e.err ? String(d.brief || '') : '';
+        _toolRowMark(e);
+        if (_grouped(ts._toolLog)) _scheduleStreamRender(tabId);   // the head's count; a background tab has no bubble and this is a no-op
+      }
+      break;
+    }
 
     case 'thinking':
       { const ts = getTS(tabId); ts._thinkingTxt = (ts._thinkingTxt || '') + (d.text || ''); }
@@ -10409,6 +10430,8 @@ function _msfStopTimer(el) {
   if (el._msfTimer) { clearInterval(el._msfTimer); delete el._msfTimer; }
   delete el._msfStart;
 }
+// Tools the server stores but never shows (server.js: the `shown` rule of every streamed path).
+const _HIDDEN_TOOLS = new Set(['ask_user', 'notify_user', 'set_ui_state', 'check_user_messages']);
 // Map raw Claude tool names to user-friendly short labels
 const _toolLabels = {
   Bash:'Bash', View:'Read', Read:'Read', Glob:'Search', Grep:'Search',
@@ -10501,6 +10524,15 @@ function toolGroupCounts(calls) {
   return ['cmd', 'read', 'edit', 'mcp', 'other'].filter(k => n[k] > 0).map(k => [k, n[k]]);
 }
 
+// Pure: how many calls of a group are KNOWN to have failed. `err` is true / false / null (unknown): a call
+// whose answer never came, a row from before 9.0 and an agent turn are null and count for nothing, so a
+// mixed turn counts exactly the failures it has evidence for.
+function toolGroupErrors(calls) {
+  let n = 0;
+  for (const c of Array.isArray(calls) ? calls : []) if (c && c.err === true) n++;
+  return n;
+}
+
 // A bubble draws as a timeline only when EVERY call of its turn was recorded by the timeline path
 // (`g`). A turn with an agent-tagged call (multi-agent, bots) keeps the counters bar it always had.
 function _grouped(log) {
@@ -10574,6 +10606,12 @@ function _toolRowEl(entry) {
   if (entry.brief) brief.title = entry.brief;
   row.appendChild(name); row.appendChild(brief);
   item.appendChild(row);
+  const fail = document.createElement('span');
+  fail.className = 'tl-fail';
+  row.appendChild(fail);
+  const errLine = document.createElement('div');
+  errLine.className = 'tl-errline';
+  item.appendChild(errLine);
   const detail = document.createElement('div');
   detail.className = 'tl-detail';
   item.appendChild(detail);
@@ -10587,8 +10625,22 @@ function _toolRowEl(entry) {
     }
     item.classList.toggle('expanded');
   };
-  entry._row = { brief };
+  entry._row = { brief, item, fail, errLine };
+  _toolRowMark(entry);
   return item;
+}
+
+// A call that failed says so IN TEXT (colour alone is not a signal) and shows the line that says what went
+// wrong. Textual, from the model's own output: textContent only. A call whose answer is unknown, or fine,
+// shows nothing at all. Safe to call before the row exists.
+function _toolRowMark(entry) {
+  const r = entry && entry._row;
+  if (!r) return;
+  const failed = entry.err === true;
+  r.item.classList.toggle('failed', failed);
+  r.fail.textContent = failed ? t('tg.failed') : '';
+  r.errLine.textContent = failed ? String(entry.errBrief || '') : '';
+  r.errLine.title = failed ? String(entry.errBrief || '') : '';
 }
 
 function _toolGroupEl() {
@@ -10598,7 +10650,7 @@ function _toolGroupEl() {
   head.type = 'button';
   head.className = 'tg-head';
   head.setAttribute('aria-expanded', 'false');
-  for (const cls of ['tg-state', 'tg-summary', 'tg-err', 'tg-chev']) {   // tg-err: reserved for T3's "errors: N"
+  for (const cls of ['tg-state', 'tg-summary', 'tg-err', 'tg-chev']) {
     const s = document.createElement('span');
     s.className = cls;
     if (cls === 'tg-chev') s.textContent = '▾';
@@ -10621,8 +10673,13 @@ function _toolGroupUpdate(el, calls, running) {
   el._calls = calls;
   const parts = toolGroupCounts(calls).map(([k, n]) => `${t('tg.' + k)}: ${n}`);
   el.querySelector('.tg-summary').textContent = parts.join(' · ');
+  // `Label: N`, like every other part of the head — never a sentence, which would need per-language plural
+  // forms. A group with a failure never shows the ✓: "finished" and "went well" are different claims.
+  const failed = toolGroupErrors(calls);
+  el.classList.toggle('has-err', failed > 0);
+  el.querySelector('.tg-err').textContent = failed ? `· ${t('tg.err')}: ${failed}` : '';
   el.classList.toggle('running', !!running);
-  el.querySelector('.tg-state').textContent = running ? '' : '✓';
+  el.querySelector('.tg-state').textContent = running ? '' : (failed ? '⚠' : '✓');
   const body = el.querySelector('.tg-body');
   if (calls.length < (el._rows || 0)) { while (body.firstChild) body.removeChild(body.firstChild); el._rows = 0; }
   for (let i = el._rows || 0; i < calls.length; i++) body.appendChild(_toolRowEl(calls[i]));
@@ -10634,7 +10691,7 @@ function _toolGroupUpdate(el, calls, running) {
 // it was reloaded. The rows are not touched: `_toolGroupUpdate` appends only what is new.
 function relabelToolGroups() {
   document.querySelectorAll('.tool-group').forEach(g => {
-    if (g._calls) _toolGroupUpdate(g, g._calls, g.classList.contains('running'));
+    if (g._calls) { _toolGroupUpdate(g, g._calls, g.classList.contains('running')); g._calls.forEach(_toolRowMark); }
   });
 }
 
@@ -10657,6 +10714,8 @@ async function _toolGroupLoadInputs(el) {
         c.input = x ? String(x.content || '') : '';
         c.brief = c.input ? _toolInputBrief(String(c.tool || c.name || ''), c.input) : '';
         if (c._row && c._row.brief) { c._row.brief.textContent = c.brief; c._row.brief.title = c.brief; }
+        // The answer: the lite load already said whether it failed (`err`); the one-line reason is only here.
+        if (x && c.err === true) { c.errBrief = String(x.tool_brief || ''); _toolRowMark(c); }
         c._loading = false;
       }
     } catch { chunk.forEach(c => { c._loading = false; }); }   // a reopen tries again
@@ -14559,7 +14618,10 @@ async function loadSess(id) {
               if (raw[j].type !== 'tool' || raw[j].agent_id) break;
               const tn = raw[j].tool_name || 'tool';
               tc[tn] = (tc[tn] || 0) + 1;
-              calls.push({ id: raw[j].id, tool: tn, at: Number.isSafeInteger(raw[j].text_at) ? raw[j].text_at : null, g: 1 });
+              // A hidden tool (ask_user and friends) is stored but its call was never shown live, so it is not a call of the timeline here either.
+              if (_HIDDEN_TOOLS.has(tn)) continue;
+              calls.push({ id: raw[j].id, tool: tn, at: Number.isSafeInteger(raw[j].text_at) ? raw[j].text_at : null, g: 1,
+                err: raw[j].tool_error === 1 ? true : raw[j].tool_error === 0 ? false : null });
             }
             if (Object.keys(tc).length) { m._tools = tc; m._calls = calls.reverse(); }   // the scan runs backwards; the timeline reads forwards
           }
