@@ -27,7 +27,8 @@ draft survives opening the pane · #157/#163 usage chip always visible (API engi
 no discarding unmerged worktree work · #153/#166 terminal copy and paste · #154/#156/#167 a silent
 tool call no longer ends the turn, and a quiet turn says it is alive · #164/#165 composer above the
 on-screen keyboard · **#168 a tab shows when its chat waits for you; "Go to…" finds chats and takes
-the keyboard.**
+the keyboard** · #169–#172 engine hardening pack · #173/#174 the one door for a tool call and where in the
+turn's text it happened · #175 small UI wins (autoscroll, digits on question cards, code headers).
 
 ## Status (updated with each PR)
 
@@ -49,8 +50,8 @@ failed six checks on CI that passed on a 3.8 laptop), and **a report's `✔` is 
 (#173). **T2a** (`messages.text_at`: each tool row remembers where in the turn's text it happened,
 on every single-text path) is merged (#174); T2b reads it back and builds the timeline.
 
-**U — in progress.** U1 (autoscroll follows the gesture), U2 (digits and Enter on question cards) and
-U3 (`.pre-header` not selectable) are in their PR. **U4 (three CSS variables) is not built, on purpose:**
+**U — done (#175).** U1 (autoscroll follows the gesture), U2 (digits and Enter on question cards) and
+U3 (`.pre-header` not selectable). **U4 (three CSS variables) is not built, on purpose:**
 nothing would set them, so they would be inert; a setting that feeds them is its own item. Facts it established for T2–T4: `getMsgsLite` already blanks `content` for tool rows, so a
 bigger cap costs opening a chat nothing, but a diff card after a reload needs a lazy per-row fetch;
 the CLI-transcript import stored tool input with no cap at all; and the real data is overwhelmingly
@@ -58,6 +59,17 @@ tool calls — the longest local chat is 787 rows, 785 of them tool calls, and r
 (the most text-rich one is 8 messages and 332 tool calls). Readers of an assistant `text` row that
 take "the last one" as the answer exist (Telegram), so T2 stores text offsets on the tool rows as an
 additive nullable column instead of splitting the text row.
+
+**Q — added 2026-12-10 from the owner's screenshots of another agent UI.** A queued message gets a
+**⚡ Now** button that promotes it to a clarification of the running turn (`queue_send_now`, one server
+step; a remote chat refuses without losing the message). Read against our code first: the studio already
+had a persistent queue, edit, delete, a Clarify/Queue mode switch, an elapsed counter, a thinking chip and
+a scroll-to-bottom button, so those are not repeated. **Taken into T2b/T3's design:** a group of calls
+collapses to ONE line of `Label: N` counts (commands, files read, files changed, integrations, other) with
+`· errors: N` from T3's `is_error` and a ✓ when it finished. `Label: N`, not a sentence — Ukrainian, Russian
+and Hebrew need plural forms for "14 commands" and the label-then-number form needs none. **Deferred:** the
+background-command chip (our debt counter means "launched, not read", not "still running" — it would state
+something untrue), a host and folder line under the composer, inline thumbnails of attached images.
 
 ## In scope, in this order
 

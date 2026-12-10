@@ -13249,6 +13249,42 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // ─── "Send now": a queued message becomes a clarification of the turn that is running ──────
+    // The user queued it to wait for the end of the turn, then decided it cannot wait. Taking it out
+    // of the queue and handing it to the `interrupt` path is ONE step here, on purpose: done from the
+    // browser as `queue_remove` + `interrupt` it is two frames, and a socket that drops between them
+    // loses the message — gone from the queue, never delivered. Re-dispatching through the existing
+    // `interrupt` handler (the way `_dequeue_next` does) keeps every rule that handler already has:
+    // an idle session runs it as a normal message, the 10-item cap hands the text back, attachments
+    // are saved, and the DB row is written.
+    if (msg.type === 'queue_send_now') {
+      const { queueId, tabId: nowTabId } = msg;
+      const answer = (ok, reason) => { try { ws.send(JSON.stringify({ type: 'queue_send_now_result', queueId, tabId: nowTabId, ok, ...(reason ? { reason } : {}) })); } catch {} };
+      if (typeof queueId !== 'string' || !queueId || !nowTabId) { answer(false, 'bad_request'); return; }
+      // The shared per-session array is the source of truth; this socket's own reference is the same
+      // array once it has queued or subscribed, but a socket that has done neither has none yet.
+      const nowQueue = ws._tabQueue[nowTabId] || sessionQueues.get(nowTabId);
+      const nowIdx = nowQueue ? nowQueue.findIndex(m => m.queueId === queueId) : -1;
+      // Not there any more: it was dequeued into a normal turn (the running one just ended), deleted,
+      // or the chat was stopped. Nothing to deliver and nothing to repair.
+      if (nowIdx === -1) { answer(false, 'gone'); return; }
+      // A remote (SSH) run cannot take a mid-turn clarification — the composer hides its Clarify pill
+      // for the same reason. Refuse BEFORE touching the queue: the message stays where it was.
+      let _nowRemote = false;
+      try { _nowRemote = !!stmts.getSession.get(nowTabId)?.remote_host; } catch {}
+      if (_nowRemote) { answer(false, 'unsupported'); return; }
+      const [nowItem] = nowQueue.splice(nowIdx, 1);
+      // The persisted copy goes with it, or the message the user just sent is run a second time
+      // after the next restart (the same rule as queue_remove).
+      if (nowItem?._dbQueueId) { try { stmts.delQueuedMsg.run(nowItem._dbQueueId); } catch {} }
+      if (nowQueue.length === 0) sessionQueues.delete(nowTabId);
+      try { ws.send(JSON.stringify({ type: 'queue_removed', queueId, tabId: nowTabId })); } catch {}
+      try { ws.send(queuePayload(nowTabId)); } catch {}
+      answer(true);
+      ws.emit('message', JSON.stringify({ type: 'interrupt', tabId: nowTabId, text: nowItem.text || '', attachments: nowItem.attachments }));
+      return;
+    }
+
     if (msg.type === 'queue_edit') {
       const { queueId, text } = msg;
       if (queueId && text != null) {

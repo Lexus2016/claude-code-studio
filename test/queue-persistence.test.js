@@ -331,7 +331,10 @@ console.log('\nwiring + the invariant the schema promises:');
   const tdBody = td.slice(0, td.indexOf('\n}\n') + 3);
   check('deleting a session drops its queued rows', /deleteSession\.run\(id\)[\s\S]{0,400}?stmts\.delQueuedBySession\.run\(id\)/.test(tdBody), true);
   check('the single-session DELETE goes through that teardown', /teardownSessions\(\[sessRow\]/.test(SRC), true);
-  for (const [name, count] of [['delQueuedMsg', 4], ['delQueuedBySession', 2], ['updQueuedMsg', 1]]) {
+  // delQueuedMsg: dequeue-to-run, boot-restore of a row with no session, queue_remove, drain,
+  // and (9.0.0) queue_send_now — a message promoted to a clarification leaves the queue, so its
+  // persisted copy must go in the same step. test/queue-send-now.test.js pins that one.
+  for (const [name, count] of [['delQueuedMsg', 5], ['delQueuedBySession', 2], ['updQueuedMsg', 1]]) {
     const uses = (SRC.match(new RegExp(`stmts\\.${name}\\.run\\(`, 'g')) || []).length;
     check(`stmts.${name} is used at ${count} call site(s)`, uses, count);
   }
