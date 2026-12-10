@@ -1,5 +1,35 @@
 # Changelog
 
+## 9.1.0
+
+### Text appears as it is written
+
+The chat has always been built to show an answer a few words at a time, and it never did. The CLI sends its
+partial output wrapped in an envelope that neither of the studio's two readers (the local one and the SSH one)
+recognised, so every message arrived whole, after the CLI had finished writing it. Both now read the real format.
+Nothing to do when upgrading: no schema change, no setting, no stored row is touched.
+
+- **The words arrive while they are being written.** Checked on a real turn (haiku, API engine, a scratch
+  project): 54 pieces of text over 13 seconds, the first one ten seconds in and the turn finished at 23.5 s. The
+  stored answer is exactly what was shown, and the groups of calls between the paragraphs look the same live and
+  after a reload. It applies to everything that goes through those readers: chats on the API and SSH engines,
+  Kanban and scheduled tasks, bots and multi-agent runs. The **Subscription** engine reads the CLI's transcript
+  file, which the CLI writes one finished message at a time, so it does not stream and is unchanged. Thinking is
+  not streamed either: the CLI sends only a summary of it.
+- **Stop is clean.** Stop kills the CLI, but what it had already written was still in the pipe. With whole
+  messages that was a sentence; with text arriving a few words at a time it is dozens of pieces, each of which
+  opened a bubble of its own under "Stopped" and was saved with the answer. A stopped turn now says nothing more,
+  on the server and on the page.
+- **An interrupted turn keeps what was said.** The text so far is saved at most every 1.5 seconds. It used to be
+  every fifth piece, which was a few times a minute while a piece was a whole message and would have been a write
+  per five words now.
+- **Two copies of the reader became one**, checked against captured real streams, including a run in which a
+  subagent works and a message that starts with a tool call.
+
+Known limits: a remote (SSH) run is covered by the shared reader and a replay through its parser, not by a real
+remote CLI, and a CLI older than 2.1.341 was not tried (a stream that does not arrive in the new envelope is still
+read the way it was).
+
 ## 9.0.1
 
 ### The studio's own helper calls stop showing up as "Integrations", and a release is refused before it goes wrong
