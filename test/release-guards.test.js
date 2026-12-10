@@ -113,10 +113,18 @@ check('the heading forms the project uses are all recognised', () => {
 console.log('\nCHANGELOG section (scripts/changelog-section.js):');
 const CHANGELOG = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
 const CURRENT = require('../package.json').version;
-check('the real CHANGELOG: the current version has a section, and so do the three READMEs\' banners', () => {
-  assert.ok(G.changelogHasSection(CHANGELOG, CURRENT), `no "## ${CURRENT}" in CHANGELOG.md`);
+// The notes for the NEXT release are committed BEFORE `npm run release` bumps package.json (the script
+// refuses without them), so for a while the newest CHANGELOG section is ahead of package.json. The check
+// that holds in both states: the top section is not older than the package, and every README's banner
+// names exactly that section. (The first version asked for a banner for package.json's own version and
+// failed the moment the next release's notes were committed.)
+check('the real CHANGELOG: its newest section is not behind package.json, and the three READMEs\' banners name it', () => {
+  const top = (/^##\s+\[?(\d+\.\d+\.\d+)\]?(?:\s|$)/m.exec(CHANGELOG) || [])[1];
+  assert.ok(top, 'no "## x.y.z" heading in CHANGELOG.md');
+  assert.ok(top === CURRENT || G.semverGreater(top, CURRENT), `the newest section is ${top}, behind package.json ${CURRENT}`);
+  assert.ok(G.changelogHasSection(CHANGELOG, top));
   for (const f of ['README.md', 'README_UA.md', 'README_RU.md']) {
-    assert.ok(G.bannerPresent(fs.readFileSync(path.join(ROOT, f), 'utf8'), CURRENT), `${f} has no banner for ${CURRENT}`);
+    assert.ok(G.bannerPresent(fs.readFileSync(path.join(ROOT, f), 'utf8'), top), `${f} has no banner for ${top}`);
   }
 });
 check('a section ends at the next level-2 heading and the heading line itself is dropped', () => {
