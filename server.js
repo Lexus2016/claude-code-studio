@@ -8967,6 +8967,25 @@ app.post('/api/sessions/import', (req, res) => {
   }
 });
 
+// The stored input of a few tool calls of one chat, for the timeline's expanded groups (9.0.0, T2).
+// The session load blanks `content` for tool rows (getMsgsLite) — a chat is 99% tool rows and each can
+// now hold 32 KB — so a group that is opened asks for just its own rows. Bounded on purpose: at most
+// 50 ids a request (50 x 32 KB = 1.6 MB worst case), integers only, scoped to this session and to
+// type='tool' so the endpoint cannot be pointed at a user message or another chat. It sits below
+// auth.authMiddleware like every other session route. The page builds the one-line brief from the raw
+// content itself (_toolInputBrief), so there is one implementation of it.
+const TOOL_INPUTS_MAX_IDS = 50;
+app.get('/api/sessions/:id/tool-inputs', (req, res) => {
+  if (!stmts.getSession.get(req.params.id)) return res.status(404).json({ error: 'Not found' });
+  const parts = String(req.query.ids || '').split(',').filter(Boolean);
+  if (!parts.length) return res.status(400).json({ error: 'ids is required' });
+  if (parts.length > TOOL_INPUTS_MAX_IDS) return res.status(400).json({ error: `at most ${TOOL_INPUTS_MAX_IDS} ids per request` });
+  const ids = [...new Set(parts.map(Number))];
+  if (ids.some(n => !Number.isSafeInteger(n) || n <= 0)) return res.status(400).json({ error: 'ids must be positive integers' });
+  const rows = db.prepare(`SELECT id, tool_name, content FROM messages WHERE session_id=? AND type='tool' AND id IN (${ids.map(() => '?').join(',')})`).all(req.params.id, ...ids);
+  res.json(rows);
+});
+
 app.get('/api/sessions/:id', (req,res) => {
   const s = stmts.getSession.get(req.params.id);
   if (!s) return res.status(404).json({ error: 'Not found' });

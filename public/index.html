@@ -1837,6 +1837,25 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
 .qd-btn:hover { background: var(--s3); }
 .qd-btn.qd-now { color: #e0a030; font-weight: 600; padding: 1px 5px; }
 .qd-btn.qd-now:hover { background: rgba(224,160,48,.14); }
+
+/* ─── Turn timeline: a run of tool calls as ONE line between the paragraphs (9.0.0, T2b) ─── */
+.tl-text > :first-child { margin-top: 0; }
+.tl-text > :last-child { margin-bottom: 0; }
+.tool-group { margin: 8px 0; }
+.tg-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; background: transparent; border: none; border-radius: 8px; color: var(--t2, var(--muted)); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.tg-head:hover { background: rgba(139,148,158,.08); }
+.tg-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tg-state { width: 14px; flex: none; text-align: center; color: var(--green); }
+.tool-group.running .tg-state::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: tg-pulse 1.1s ease-in-out infinite; }
+.tg-summary { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-err { color: var(--red); white-space: nowrap; }
+.tg-err:empty { display: none; }
+.tg-chev { margin-left: auto; opacity: .6; transition: transform .15s; }
+.tool-group.collapsed .tg-chev { transform: rotate(-90deg); }
+.tool-group.collapsed .tg-body { display: none; }
+.tg-body { margin: 2px 0 2px 22px; max-height: 320px; overflow-y: auto; border-left: 2px solid var(--border); }
+@keyframes tg-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tool-group.running .tg-state::before { animation: none; } }
 .qd-edit:hover { color: var(--accent2); }
 .qd-del:hover { color: var(--red); }
 /* ─── Queue edit: expanded editor ─── */
@@ -5317,7 +5336,7 @@ const TRANSLATIONS = {
     'attach.file':'Додати файл (📎)',
     'drop.title':'Відпустіть, щоб прикріпити',
     'drop.hint':'Зображення та файли буде додано до повідомлення',
-    'queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
+    'tg.cmd':'Команди','tg.read':'Читання','tg.edit':'Зміни','tg.mcp':'Інтеграції','tg.other':'Інше','queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
     'interrupt.label':'Відправити як:','interrupt.stream':'📩 Уточнити поточне','interrupt.queue':'📝 Нове завдання (черга)',
     'interrupt.pill.clarify':'Уточнити','interrupt.pill.queue':'Черга','interrupt.pill.clarify.tip':'Натисніть щоб переключити на режим черги','interrupt.pill.queue.tip':'Натисніть щоб переключити на режим уточнення',
     'interrupt.queued':'Уточнення надіслано','interrupt.delivered':'Доставлено до Claude','interrupt.expired':'Завдання завершено',
@@ -5778,7 +5797,7 @@ const TRANSLATIONS = {
     'attach.file':'Attach file (📎)',
     'drop.title':'Drop to attach',
     'drop.hint':'Images and files will be added to your message',
-    'queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
+    'tg.cmd':'Commands','tg.read':'Reads','tg.edit':'Edits','tg.mcp':'Integrations','tg.other':'Other','queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
     'interrupt.label':'Send as:','interrupt.stream':'📩 Clarify current','interrupt.queue':'📝 New task (queue)',
     'interrupt.pill.clarify':'Clarify','interrupt.pill.queue':'Queue','interrupt.pill.clarify.tip':'Click to switch to queue mode','interrupt.pill.queue.tip':'Click to switch to clarify mode',
     'interrupt.queued':'Clarification sent','interrupt.delivered':'Delivered to Claude','interrupt.expired':'Task ended',
@@ -6239,7 +6258,7 @@ const TRANSLATIONS = {
     'attach.file':'Прикрепить файл (📎)',
     'drop.title':'Отпустите, чтобы прикрепить',
     'drop.hint':'Изображения и файлы будут добавлены к сообщению',
-    'queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
+    'tg.cmd':'Команды','tg.read':'Чтение','tg.edit':'Правки','tg.mcp':'Интеграции','tg.other':'Прочее','queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
     'interrupt.label':'Отправить как:','interrupt.stream':'📩 Уточнить текущее','interrupt.queue':'📝 Новая задача (очередь)',
     'interrupt.pill.clarify':'Уточнить','interrupt.pill.queue':'Очередь','interrupt.pill.clarify.tip':'Нажмите чтобы переключить на режим очереди','interrupt.pill.queue.tip':'Нажмите чтобы переключить на режим уточнения',
     'interrupt.queued':'Уточнение отправлено','interrupt.delivered':'Доставлено в Claude','interrupt.expired':'Задание завершено',
@@ -6668,7 +6687,7 @@ const TRANSLATIONS = {
     "editor.opened":"Ouvert dans {{editor}}",
     "editor.hint":"Si rien ne s’est ouvert, {{editor}} n’est pas installé sur cette machine (un projet distant nécessite aussi l’extension Remote-SSH).",
     "editor.failed":"Impossible d’ouvrir dans {{editor}}","chip.remove":"Retirer","attach.file":"Joindre un fichier (📎)",
-    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
+    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","tg.cmd":"Commandes","tg.read":"Lectures","tg.edit":"Modifications","tg.mcp":"Intégrations","tg.other":"Autres","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
     "queue.del.title":"Retirer de la file","interrupt.label":"Envoyer comme :","interrupt.stream":"📩 Clarifier en cours","interrupt.queue":"📝 Nouvelle tâche (file d'attente)",
     "interrupt.pill.clarify":"Clarifier","interrupt.pill.queue":"File d'attente","interrupt.pill.clarify.tip":"Cliquez pour passer en mode file d'attente",
     "interrupt.pill.queue.tip":"Cliquez pour passer en mode clarification","interrupt.queued":"Clarification envoyée","interrupt.delivered":"Remis à Claude","interrupt.expired":"Tâche terminée",
@@ -7027,7 +7046,7 @@ const TRANSLATIONS = {
     "editor.opened":"נפתח ב־{{editor}}",
     "editor.hint":"אם דבר לא נפתח — {{editor}} אינו מותקן במחשב הזה (פרויקט מרוחק דורש גם את התוסף Remote-SSH).",
     "editor.failed":"לא ניתן לפתוח ב־{{editor}}","chip.remove":"הסרה","attach.file":"צירוף קובץ (📎)","drop.title":"שחררו כאן לצירוף",
-    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
+    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","tg.cmd":"פקודות","tg.read":"קריאות","tg.edit":"עריכות","tg.mcp":"אינטגרציות","tg.other":"אחר","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
     "interrupt.queue":"📝 משימה חדשה (תור)","interrupt.pill.clarify":"הבהרה","interrupt.pill.queue":"תור","interrupt.pill.clarify.tip":"לחצו למעבר למצב תור",
     "interrupt.pill.queue.tip":"לחצו למעבר למצב הבהרה","interrupt.queued":"ההבהרה נשלחה","interrupt.delivered":"נמסר ל-Claude","interrupt.expired":"המשימה הסתיימה","agents.title":"Agents פעילים",
     "sess.fork":"יצירת עותק של הצ'אט הזה עם אותה היסטוריית Claude","sess.fork.na":"פיצול לא זמין — אין סשן Claude CLI","sess.forked":"הסשן פוצל","sess.delete.tip":"מחיקת צ'אט",
@@ -7206,6 +7225,7 @@ const I18N_RERENDER = [
   'renderCommands', 'renderAgents', 'renderProjects', 'renderRemoteHostsList',
   'renderGlobalHome', 'renderCfgForm',
   'renderRemoteHostSelect', 'renderTabs', 'updateSessBarSkills', 'loadHist', 'updateMobSubtitle',
+  'relabelToolGroups',
 ];
 function rerenderI18nDynamic() {
   if (!_i18nDynReady) return;
@@ -7984,7 +8004,7 @@ function _flushStreamRender(tabId) {
   if (!m) { ts._mdDirty = false; return; }
   ts._mdDirty = false;
   ts._mdLast = performance.now();
-  m.innerHTML = renderStreaming(ts.curTxt);
+  paintTurnBody(ts.curEl, ts.curTxt, ts._toolLog, true);   // reads THIS tab's log, never the `streaming` proxy (that is the active tab)
   scrollBottom();
 }
 
@@ -8227,7 +8247,7 @@ function _maybeFinalizeAgentSwitch(d) {
       && (_botsById[d.agent] || _botsById[streaming.agent] || _deletedBotIds.has(streaming.agent))) {
     _cancelStreamRender(activeTabId); // bubble is being finalized and detached
     try {
-      streaming.el.querySelector('.msg').innerHTML = renderMd(streaming.txt);
+      paintTurnBody(streaming.el, streaming.txt, streaming.toolLog, false);
       _finalizeToolLive(streaming.el);
       _msfStopTimer(streaming.el);
       _msfRemove(streaming.el);
@@ -8309,6 +8329,7 @@ function handleWsMsg(d) {
           }
           ts._hadTool = false;
         }
+        if (d.catchUp) _rebaseTimeline(ts._toolLog, ts.curTxt, d.text);
         ts.curTxt = d.catchUp ? d.text : (ts.curTxt || '') + d.text;
         // Same catchUp-has-no-agent case as the visible branch below: don't let a
         // reconnect replay for a tab that went background mid-flight erase the speaker
@@ -8332,7 +8353,7 @@ function handleWsMsg(d) {
         getTS(tabId)._hadTool = false;
       }
       // catchUp = full replay from server after reconnect → replace, not append
-      if (d.catchUp) { streaming.txt = d.text; } else { streaming.txt += d.text; }
+      if (d.catchUp) { _rebaseTimeline(streaming.toolLog, streaming.txt, d.text); streaming.txt = d.text; } else { streaming.txt += d.text; }
       _scheduleStreamRender(tabId); // throttled repaint — see STREAM_RENDER_MS
       _msfSetState(streaming.el, t('msf.generating') + '…'); // streaming text → "Генерую…"; timer keeps ticking
       if (d.agent) addAgentBadge(streaming.el, d.agent);
@@ -8354,14 +8375,23 @@ function handleWsMsg(d) {
         if (!streaming.el) { rmW(); rmStatus(); streaming.el = addMsg('assistant'); streaming.txt = ''; addSpinner(streaming.el); }
         streaming.agent = d.agent || null;
         if (d.agent) addAgentBadge(streaming.el, d.agent);
-        streaming.toolLog.push({ tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '' });
-        _renderToolLive(streaming.el, streaming.toolLog);
+        // A call with no agent id is recorded WHERE it happened (`at`: how much text had arrived) and drawn
+        // as a group between the paragraphs around it. An agent-tagged call (multi-agent, bots) keeps the
+        // panel it always had, and so does a turn that already holds one.
+        if (!d.agent && (!streaming.toolLog.length || _grouped(streaming.toolLog))) {
+          streaming.toolLog.push({ tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '', g: 1, at: streaming.toolLog.stale ? null : streaming.txt.length });
+          const _tlTs = getTS(tabId); _tlTs._mdDirty = true; _flushStreamRender(tabId);   // a new group shows now, not 100 ms later
+        } else {
+          streaming.toolLog.push({ tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '' });
+          _renderToolLive(streaming.el, streaming.toolLog);
+        }
         _msfSetState(streaming.el, t('msf.tool') + ': ' + _toolLabel(d.tool || 'tool') + '…'); // "Виконую: <tool>…"
         scrollBottom();
       } else {
         // Background tab — accumulate tool log for restoration on tab switch
         const ts = getTS(tabId); if (!ts._toolLog) ts._toolLog = [];
-        ts._toolLog.push({ tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '' });
+        ts._toolLog.push({ tool: d.tool || 'tool', brief: _toolInputBrief(d.tool, d.input), input: d.input || '',
+          ...(!d.agent && (!ts._toolLog.length || _grouped(ts._toolLog)) ? { g: 1, at: ts._toolLog.stale ? null : (ts.curTxt || '').length } : {}) });
         ts.curAgent = d.agent || null; // which bot is speaking — needed to restore the badge on tab switch
       }
       break;
@@ -8505,11 +8535,12 @@ function handleWsMsg(d) {
             streaming.el.parentNode.insertBefore(w, streaming.el);
           }
         }
-        if (streaming.el && streaming.txt) { streaming.el.querySelector('.msg').innerHTML = renderMd(streaming.txt); applyMsgClamp(streaming.el); }
-        // Finalize tool activity: if live panel exists, keep it (collapsed + done); otherwise show pills summary
+        if (streaming.el && (streaming.txt || _grouped(streaming.toolLog))) { paintTurnBody(streaming.el, streaming.txt, streaming.toolLog, false); applyMsgClamp(streaming.el); }
+        // Finalize tool activity: if live panel exists, keep it (collapsed + done); otherwise show pills summary.
+        // A timeline bubble has neither: its groups ARE the summary and were just finalized above.
         if (streaming.el && streaming.el.querySelector('.tool-live')) {
           _finalizeToolLive(streaming.el);
-        } else if (streaming.el && Object.keys(streaming.toolCounts).length > 0) {
+        } else if (streaming.el && Object.keys(streaming.toolCounts).length > 0 && !_grouped(streaming.toolLog)) {
           _renderToolActivity(streaming.el, streaming.toolCounts);
         }
         // If agent didn't write a status line, show a "Done" badge so user knows it's finished
@@ -8794,10 +8825,12 @@ function handleWsMsg(d) {
       if (isVisible) {
         _cancelStreamRender(tabId); // a late flush would erase the error text appended below
         rmStatus();
-        // Finalize tool activity on error — keep live panel if exists, otherwise show pills
+        // Finalize tool activity on error — keep live panel if exists, otherwise show pills. A timeline
+        // bubble is repainted final first, so its last group stops claiming a call is in flight.
+        if (streaming.el && _grouped(streaming.toolLog)) paintTurnBody(streaming.el, streaming.txt, streaming.toolLog, false);
         if (streaming.el && streaming.el.querySelector('.tool-live')) {
           _finalizeToolLive(streaming.el);
-        } else if (streaming.el && Object.keys(streaming.toolCounts).length > 0) {
+        } else if (streaming.el && Object.keys(streaming.toolCounts).length > 0 && !_grouped(streaming.toolLog)) {
           _renderToolActivity(streaming.el, streaming.toolCounts);
         }
         if (streaming.el) {
@@ -8805,7 +8838,9 @@ function handleWsMsg(d) {
           _msfRemove(streaming.el);
           const ef = _msfCreate('error', t('msf.error'));
           streaming.el.appendChild(ef);
-          streaming.el.querySelector('.msg').innerHTML += `<br><span style="color:var(--red)">${escH(d.error)}</span>`;
+          // Appended as nodes, not `innerHTML +=`: that re-parses the whole body, which would replace every
+          // group the turn drew with an inert copy that no longer reacts to a click.
+          { const _eb = streaming.el.querySelector('.msg'); const _es = document.createElement('span'); _es.style.color = 'var(--red)'; _es.textContent = d.error; _eb.appendChild(document.createElement('br')); _eb.appendChild(_es); }
         }
         else {
           const em = addMsg('assistant'); em.querySelector('.msg').innerHTML = `<span style="color:var(--red)">${escH(d.error)}</span>`;
@@ -9580,9 +9615,7 @@ function doStop() {
     _msfRemove(streaming.el);
     streaming.el.appendChild(_msfCreate('error', t('status.stopped')));
     // Finalize any partial text
-    if (streaming.txt) {
-      streaming.el.querySelector('.msg').innerHTML = renderMd(streaming.txt);
-    }
+    if (streaming.txt || _grouped(streaming.toolLog)) paintTurnBody(streaming.el, streaming.txt, streaming.toolLog, false);
     // Finalize tool activity panel if present
     if (streaming.el.querySelector('.tool-live')) _finalizeToolLive(streaming.el);
   }
@@ -10400,6 +10433,270 @@ function _mergeToolCounts(raw) {
     merged[label] = (merged[label] || 0) + v;
   }
   return merged;
+}
+
+// ─── The turn as a timeline (release 9.0.0, T2b) ─────────────────────────────────────────────────
+// A turn is text, a call, text, two calls, text. Until 9.0 a bubble drew all the text and then ONE panel
+// for every call; now each run of calls is a one-line group between the paragraphs around it.
+// `calls` = [{ tool|name, at, … }] in call order, `at` = how many characters of the turn's text existed
+// when the call was made. Live that is the client's own count of what it has received; after a reload it
+// is messages.text_at, the server's. The two bases are NEVER mixed (the client inserts its own "\n\n"
+// where the server's parser does not): each context draws from its own numbers, and the parity test
+// compares the STRUCTURE, not the offsets.
+
+// Pure: the turn as [{ text } | { calls }] in reading order.
+//  - `at` is clamped into [0, text.length] and forced non-decreasing in call order, so a value that
+//    disagrees with the text (catch-up replaced it, an import) degrades to "later", never to a call
+//    that is dropped or reordered;
+//  - a call with no usable offset goes LAST — a chat from before 9.0 draws as it always did;
+//  - two runs of calls separated only by whitespace are ONE group: the "\n\n" the parser puts between
+//    two messages is not a paragraph.
+function turnSegments(text, calls) {
+  const s = typeof text === 'string' ? text : '';
+  const list = Array.isArray(calls) ? calls : [];
+  const out = [];
+  const trailing = [];
+  let cursor = 0, prevAt = 0, group = null;
+  const flush = () => { if (group) { out.push(group); group = null; } };
+  const takeText = (upTo) => {
+    if (upTo <= cursor) return;
+    const piece = s.slice(cursor, upTo);
+    cursor = upTo;
+    if (/\S/.test(piece)) { flush(); out.push({ text: piece }); }
+  };
+  for (const c of list) {
+    const raw = c ? c.at : null;
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) { trailing.push(c); continue; }
+    const at = Math.min(s.length, Math.max(prevAt, Math.floor(raw)));
+    prevAt = at;
+    takeText(at);
+    if (!group) group = { calls: [] };
+    group.calls.push(c);
+  }
+  takeText(s.length);
+  if (trailing.length) { if (!group) group = { calls: [] }; for (const c of trailing) group.calls.push(c); }
+  flush();
+  return out;
+}
+
+// Pure: which line of the summary a tool belongs to. A switch, not a lookup object: a tool name comes
+// from a model or an MCP server, and `({})['constructor']` is a function, not undefined.
+function toolCategory(name) {
+  const n = String(name == null ? '' : name);
+  switch (n) {
+    case 'Bash': case 'BashOutput': case 'KillBash': case 'KillShell': return 'cmd';
+    case 'Read': case 'View': case 'NotebookRead': case 'Glob': case 'Grep': case 'LS': return 'read';
+    case 'Edit': case 'MultiEdit': case 'Write': case 'NotebookEdit': case 'NotebookEditCell': return 'edit';
+  }
+  return /^mcp__?/.test(n) ? 'mcp' : 'other';
+}
+
+// Pure: [[category, n], …] in a fixed order, only the ones that occur.
+function toolGroupCounts(calls) {
+  const n = { cmd: 0, read: 0, edit: 0, mcp: 0, other: 0 };
+  for (const c of Array.isArray(calls) ? calls : []) n[toolCategory(c && (c.tool || c.name))]++;
+  return ['cmd', 'read', 'edit', 'mcp', 'other'].filter(k => n[k] > 0).map(k => [k, n[k]]);
+}
+
+// A bubble draws as a timeline only when EVERY call of its turn was recorded by the timeline path
+// (`g`). A turn with an agent-tagged call (multi-agent, bots) keeps the counters bar it always had.
+function _grouped(log) {
+  return Array.isArray(log) && log.length > 0 && log.every(e => e && e.g);
+}
+
+// The fallback when an offset cannot be trusted: drop the calls of this turn to the trailing layout
+// (every one after the text) and let a reload draw the real timeline from the server's offsets.
+// `stale` lives on the array, so a fresh turn (a new array) starts clean without a reset at each of the
+// places that empty the log.
+function _markTimelineStale(log) {
+  if (!Array.isArray(log) || !log.length || log.stale) return;
+  log.stale = true;
+  log.forEach(e => { if (e && e.g) e.at = null; });
+}
+// A catch-up REPLACES the turn's text with the server's (coming back to a tab mid-turn, a reconnect),
+// and the spacing in it differs from what this page inserted between two messages, so an offset recorded
+// so far no longer points where it did. The WORDS do not differ: when every non-blank character this
+// page already had is, in order, the start of what the server sent — nothing lost, only spacing changed
+// and perhaps text added since — each offset is carried over by its position among the non-blank
+// characters. Anything else (the server's text is not an extension of ours) is the fallback above.
+// Without this, the one interaction that matters most — look at another chat while a turn runs, come
+// back — turned the timeline into "all the text, then all the calls".
+function _rebaseTimeline(log, oldText, newText) {
+  if (!Array.isArray(log) || !log.length || log.stale) return;
+  const a = String(oldText || ''), b = String(newText || '');
+  const bare = x => x.replace(/\s+/g, '');
+  if (!bare(b).startsWith(bare(a))) { _markTimelineStale(log); return; }
+  const before = new Uint32Array(a.length + 1);          // before[i]: non-blank characters in a[0..i)
+  for (let i = 0; i < a.length; i++) before[i + 1] = before[i] + (/\s/.test(a[i]) ? 0 : 1);
+  const after = [0];                                      // after[k]: index in b just past its k-th non-blank character
+  for (let i = 0; i < b.length; i++) if (!/\s/.test(b[i])) after.push(i + 1);
+  for (const e of log) {
+    if (!e || !e.g || typeof e.at !== 'number' || !Number.isFinite(e.at) || e.at < 0) continue;
+    e.at = after[Math.min(before[Math.min(Math.floor(e.at), a.length)], after.length - 1)];
+  }
+}
+// .slice() drops the `stale` flag that lives on the array; every copy of a log goes through here.
+function _copyToolLog(log) {
+  const c = Array.isArray(log) ? log.slice() : [];
+  if (log && log.stale) c.stale = true;
+  return c;
+}
+
+// The text of a bubble as the user wrote/read it: what the copy, reply and fork buttons want. The
+// timeline's groups sit INSIDE .msg, and "Commands: 14 · Reads: 4" is not part of the answer.
+function _bubbleText(el) {
+  if (!el) return '';
+  if (!el.querySelector || !el.querySelector('.tool-group')) return el.textContent || '';
+  // A timeline body is paragraphs and groups side by side: the text is the paragraphs only, and
+  // two of them must not run together ("…part.Second…") when the DOM has no whitespace between.
+  return Array.from(el.querySelectorAll('.tl-text'))
+    .map(p => (p.textContent || '').trim())
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+// One row of an opened group: the tool's name, its one-line brief and — on a click — its raw input.
+// Everything is textContent: a tool name arrives from a model or an MCP server.
+function _toolRowEl(entry) {
+  const item = document.createElement('div');
+  item.className = 'tool-live-item';
+  const row = document.createElement('div');
+  row.className = 'tl-row';
+  const name = document.createElement('span');
+  name.className = 'tl-name';
+  name.textContent = _toolLabel(String(entry.tool || entry.name || 'tool'));
+  const brief = document.createElement('span');
+  brief.className = 'tl-brief';
+  brief.textContent = entry.brief || '';
+  if (entry.brief) brief.title = entry.brief;
+  row.appendChild(name); row.appendChild(brief);
+  item.appendChild(row);
+  const detail = document.createElement('div');
+  detail.className = 'tl-detail';
+  item.appendChild(detail);
+  let built = false;
+  row.onclick = () => {
+    if (!built && entry.input) {
+      built = true;
+      // Pretty-print JSON; a row stored before 9.0 was cut mid-string and does not parse.
+      try { detail.textContent = JSON.stringify(JSON.parse(entry.input), null, 2); }
+      catch { detail.textContent = entry.input; }
+    }
+    item.classList.toggle('expanded');
+  };
+  entry._row = { brief };
+  return item;
+}
+
+function _toolGroupEl() {
+  const el = document.createElement('div');
+  el.className = 'tool-group collapsed';
+  const head = document.createElement('button');
+  head.type = 'button';
+  head.className = 'tg-head';
+  head.setAttribute('aria-expanded', 'false');
+  for (const cls of ['tg-state', 'tg-summary', 'tg-err', 'tg-chev']) {   // tg-err: reserved for T3's "errors: N"
+    const s = document.createElement('span');
+    s.className = cls;
+    if (cls === 'tg-chev') s.textContent = '▾';
+    head.appendChild(s);
+  }
+  const body = document.createElement('div');
+  body.className = 'tg-body';
+  el.appendChild(head);
+  el.appendChild(body);
+  head.onclick = () => {
+    const collapsed = el.classList.toggle('collapsed');
+    head.setAttribute('aria-expanded', String(!collapsed));
+    if (!collapsed) _toolGroupLoadInputs(el);
+  };
+  return el;
+}
+
+// `running`: the turn is live AND this group is the last thing in it, so a call may be in flight.
+function _toolGroupUpdate(el, calls, running) {
+  el._calls = calls;
+  const parts = toolGroupCounts(calls).map(([k, n]) => `${t('tg.' + k)}: ${n}`);
+  el.querySelector('.tg-summary').textContent = parts.join(' · ');
+  el.classList.toggle('running', !!running);
+  el.querySelector('.tg-state').textContent = running ? '' : '✓';
+  const body = el.querySelector('.tg-body');
+  if (calls.length < (el._rows || 0)) { while (body.firstChild) body.removeChild(body.firstChild); el._rows = 0; }
+  for (let i = el._rows || 0; i < calls.length; i++) body.appendChild(_toolRowEl(calls[i]));
+  el._rows = calls.length;
+}
+
+// A group's summary is built from translated labels at the moment it is drawn. A language switch repaints
+// the groups already on screen (it is in I18N_RERENDER), or an open chat would keep the old language until
+// it was reloaded. The rows are not touched: `_toolGroupUpdate` appends only what is new.
+function relabelToolGroups() {
+  document.querySelectorAll('.tool-group').forEach(g => {
+    if (g._calls) _toolGroupUpdate(g, g._calls, g.classList.contains('running'));
+  });
+}
+
+// Calls read back from the database carry no input (the session load blanks it). Opening a group asks
+// for exactly its own rows, 50 at a time, and fills in the brief the live path would have had.
+async function _toolGroupLoadInputs(el) {
+  const sid = currentSessionId;
+  const need = (el._calls || []).filter(c => c && c.id != null && c.input == null && !c._loading);
+  if (!sid || !need.length) return;
+  for (let i = 0; i < need.length; i += 50) {
+    const chunk = need.slice(i, i + 50);
+    chunk.forEach(c => { c._loading = true; });
+    try {
+      const r = await fetch(`/api/sessions/${encodeURIComponent(sid)}/tool-inputs?ids=${chunk.map(c => c.id).join(',')}`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const rows = await r.json();
+      const byId = new Map((Array.isArray(rows) ? rows : []).map(x => [String(x.id), x]));
+      for (const c of chunk) {
+        const x = byId.get(String(c.id));
+        c.input = x ? String(x.content || '') : '';
+        c.brief = c.input ? _toolInputBrief(String(c.tool || c.name || ''), c.input) : '';
+        if (c._row && c._row.brief) { c._row.brief.textContent = c.brief; c._row.brief.title = c.brief; }
+        c._loading = false;
+      }
+    } catch { chunk.forEach(c => { c._loading = false; }); }   // a reopen tries again
+  }
+}
+
+// The ONE writer of an assistant bubble's body. With no calls the body is flat, exactly as before
+// 9.0 (so a text-only message costs nothing and no existing selector changes); with calls it is a
+// list of paragraphs and groups, RECONCILED against the segments rather than rebuilt: a streaming
+// repaint every 100 ms must not recreate a group the user just opened, and must repaint only the
+// paragraph that is still growing. test/render/turn-timeline.test.mjs counts the writers.
+function syncTurnBody(mw, text, calls, opts) {
+  const body = mw && mw.querySelector('.msg');
+  if (!body) return;
+  const live = !!(opts && opts.live);
+  const list = Array.isArray(calls) ? calls : [];
+  if (!list.length) {
+    if (body._tl) { body._tl = false; body.textContent = ''; }
+    body.innerHTML = live ? renderStreaming(text) : renderMd(text);
+    return;
+  }
+  if (!body._tl) { body._tl = true; body.textContent = ''; }
+  const segs = turnSegments(text, list);
+  segs.forEach((seg, i) => {
+    const last = i === segs.length - 1;
+    let node = body.children[i];
+    if (seg.calls) {
+      if (!node || !node.classList.contains('tool-group')) { const g = _toolGroupEl(); body.insertBefore(g, node || null); node = g; }
+      _toolGroupUpdate(node, seg.calls, live && last);
+    } else {
+      if (!node || !node.classList.contains('tl-text')) { const d = document.createElement('div'); d.className = 'tl-text'; body.insertBefore(d, node || null); node = d; }
+      const tail = live && last;                       // only the last paragraph is still growing
+      const src = seg.text.replace(/^[\r\n]+/, '');
+      if (node._src !== src || node._tail !== tail) { node.innerHTML = tail ? renderStreaming(src) : renderMd(src); node._src = src; node._tail = tail; }
+    }
+  });
+  while (body.children.length > segs.length) body.removeChild(body.lastChild);
+}
+
+// The writer every caller uses: groups when the turn's calls were all recorded for them, the flat
+// body otherwise. `log` is the tab's tool log (streaming.toolLog / ts._toolLog) or a stored turn's calls.
+function paintTurnBody(mw, text, log, live) {
+  syncTurnBody(mw, text, _grouped(log) ? log : [], { live });
 }
 
 // ─── Live Tool Activity (during generation) ─────────────────────────────────
@@ -11349,7 +11646,7 @@ msgsEl.addEventListener('scroll', () => {
       const mw = mws[i];
       const isUser = mw.classList.contains('user');
       const msgEl = mw.querySelector('.msg');
-      const text = ((msgEl ? msgEl.textContent : mw.textContent) || '').trim();
+      const text = ((msgEl ? _bubbleText(msgEl) : mw.textContent) || '').trim();
 
       let seg = segs[i];
       if (!seg) {
@@ -11469,7 +11766,7 @@ function projectOntoRail(top, height, scrollHeight, track, padTop, minPx, gap) {
 }
 
 function cpMsg(b) {
-  const txt = b.parentElement.querySelector('.msg').textContent;
+  const txt = _bubbleText(b.parentElement.querySelector('.msg'));
   copyText(txt).then(() => {
     b.innerHTML = '✓';
     b.classList.add('ok');
@@ -11481,7 +11778,7 @@ function setReply(btn) {
   const mw = btn.closest('.mw');
   const id = mw.dataset.msgId || null;
   const role = mw.classList.contains('user') ? 'user' : 'assistant';
-  const content = mw.querySelector('.msg').textContent.trim().slice(0, 200);
+  const content = _bubbleText(mw.querySelector('.msg')).trim().slice(0, 200);
   replyTo = { id, role, content };
   $i('replyPreviewRole').textContent = role === 'user' ? t('you.label') : 'Claude';
   $i('replyPreviewText').textContent = content.slice(0, 120) + (content.length > 120 ? '…' : '');
@@ -11501,7 +11798,7 @@ function useAsInput(btn) {
   const msgEl = mw.querySelector('.msg');
   if (!msgEl) return;
   // Get text content and set to input
-  inEl.value = msgEl.textContent.trim();
+  inEl.value = _bubbleText(msgEl).trim();
   inEl.focus();
   autosizeInput();
 }
@@ -11517,8 +11814,8 @@ function forkFromMsg(btn) {
     userMsg = userMsg.previousElementSibling;
   }
 
-  const userText = userMsg ? userMsg.querySelector('.msg')?.textContent?.trim() || '' : '';
-  const agentText = mw.querySelector('.msg')?.textContent?.trim() || '';
+  const userText = userMsg ? _bubbleText(userMsg.querySelector('.msg')).trim() : '';
+  const agentText = _bubbleText(mw.querySelector('.msg')).trim();
 
   // Build context summary
   const userPreview = userText.slice(0, 300);
@@ -12017,7 +12314,7 @@ function switchTab(id) {
     const oldTS = getTS(activeTabId);
     saveComposerState(activeTabId);
     oldTS.curTxt = streaming.txt; // Save via proxy (reads from old activeTabId)
-    if (streaming.toolLog.length) oldTS._toolLog = streaming.toolLog.slice();
+    if (streaming.toolLog.length) oldTS._toolLog = _copyToolLog(streaming.toolLog);
   }
   // Clear only the DOM reference for the old tab — curTxt/_toolLog/_toolCounts are kept
   // so loadSess can restore them when the user switches back while Claude is still running.
@@ -13799,6 +14096,11 @@ function formatMsgTime(isoStr) {
   return `${date} ${time}`;
 }
 
+// A stored turn is a timeline when it has calls and every one of them has an offset.
+function _hasTimeline(m) {
+  return !!(m && m._calls && m._calls.length && m._calls.every(c => typeof c.at === 'number'));
+}
+
 function _renderMsgAt(idx, prepend = false) {
   const m = _allMsgs[idx];
   // Render agent_plan messages as inline cards (not as regular messages)
@@ -13977,7 +14279,11 @@ function _renderMsgAt(idx, prepend = false) {
       w.querySelector('.msg').innerHTML = renderMd(m.content);
     }
   } else if (m.role === 'assistant') {
-    w.querySelector('.msg').innerHTML = renderMd(m.content);
+    // A turn draws as a timeline only when EVERY one of its calls carries an offset (written since 9.0,
+    // on a path that keeps one append-only text). Rows from before, mixed rows and agent turns keep the
+    // counters bar they always had — which also makes an old chat render byte-identical to 8.x.
+    if (_hasTimeline(m)) paintTurnBody(w, m.content, m._calls, false);
+    else w.querySelector('.msg').innerHTML = renderMd(m.content);
   } else {
     setUserMsgText(w, m.content);
     if (m.type === 'interrupt' || m.type === 'interrupt_delivered') {
@@ -14001,7 +14307,7 @@ function _renderMsgAt(idx, prepend = false) {
     }
   }
   // Render tool activity summary for historical assistant messages
-  if (m.role === 'assistant' && m._tools) {
+  if (m.role === 'assistant' && m._tools && !_hasTimeline(m)) {
     _renderToolActivity(w, m._tools);
   }
   // Add "Done" footer for completed assistant messages in history
@@ -14116,7 +14422,7 @@ async function loadSess(id) {
     // BUG FIX: streaming.txt = '' writes through proxy to getTS(activeTabId).curTxt,
     // which destroys accumulated background text before line 6227 can read it.
     const _bgTxt = tabState[id]?.curTxt || '';
-    const _bgToolLog = tabState[id]?._toolLog ? tabState[id]._toolLog.slice() : null;
+    const _bgToolLog = tabState[id]?._toolLog ? _copyToolLog(tabState[id]._toolLog) : null;
     const _bgToolCounts = tabState[id]?._toolCounts ? {...tabState[id]._toolCounts} : null;
     const _bgAgent = tabState[id]?.curAgent || null;
     streaming.el = null; streaming.txt = ''; streaming.toolCounts = {}; streaming.toolLog = []; // Reset streaming state — stale refs cleared
@@ -14233,13 +14539,15 @@ async function loadSess(id) {
           } else if (!m.agent_id) {
             // Single mode: scan backward for consecutive tool rows before this text message
             const tc = {};
+            const calls = [];
             for (let j = i - 1; j >= 0; j--) {
               if (raw[j].type === 'thinking') continue;
               if (raw[j].type !== 'tool' || raw[j].agent_id) break;
               const tn = raw[j].tool_name || 'tool';
               tc[tn] = (tc[tn] || 0) + 1;
+              calls.push({ id: raw[j].id, tool: tn, at: Number.isSafeInteger(raw[j].text_at) ? raw[j].text_at : null, g: 1 });
             }
-            if (Object.keys(tc).length) m._tools = tc;
+            if (Object.keys(tc).length) { m._tools = tc; m._calls = calls.reverse(); }   // the scan runs backwards; the timeline reads forwards
           }
         }
         _allMsgs.push(m);
@@ -14315,13 +14623,13 @@ async function loadSess(id) {
       streaming.agent = _bgAgent; // same bot identity the background chunks carried — keeps
       if (_bgAgent) addAgentBadge(streaming.el, _bgAgent); // _maybeFinalizeAgentSwitch from misfiring on the next chunk
       addSpinner(streaming.el); // restored run starts a fresh 0:00 — original start time is not persisted (live "is-working" feedback, not audited duration)
-      if (_bgTxt) streaming.el.querySelector('.msg').innerHTML = renderStreaming(streaming.txt);
-      // Restore live tool activity panel even if there's no text yet (tools-only phase)
+      // The log first: whether the body is a timeline depends on it. Tools-only phases (no text yet) too.
       if (_bgToolLog?.length) {
-        streaming.toolLog = _bgToolLog.slice();
+        streaming.toolLog = _copyToolLog(_bgToolLog);
         streaming.toolCounts = _bgToolCounts || {};
-        _renderToolLive(streaming.el, streaming.toolLog);
       }
+      if (_bgTxt || _grouped(streaming.toolLog)) paintTurnBody(streaming.el, streaming.txt, streaming.toolLog, true);
+      if (_bgToolLog?.length && !_grouped(streaming.toolLog)) _renderToolLive(streaming.el, streaming.toolLog);
     } else if (d.isChatRunning) {
       // Page refresh while Claude is running — pre-create streaming element so the
       // WS catch-up (subscribe_session) and any incoming tool/text messages have a target.
@@ -14329,7 +14637,7 @@ async function loadSess(id) {
       streaming.el = addMsg('assistant');
       streaming.txt = d.partial_text || '';
       addSpinner(streaming.el); // restored run starts a fresh 0:00 — original start time is not persisted (live "is-working" feedback, not audited duration)
-      if (streaming.txt) streaming.el.querySelector('.msg').innerHTML = renderStreaming(streaming.txt);
+      if (streaming.txt) paintTurnBody(streaming.el, streaming.txt, streaming.toolLog, true);
     } else if (d.partial_text && !d.hasRunningTask) {
       // Session was interrupted (server crash / killed) — show what was saved to DB
       const el = addMsg('assistant');
@@ -19673,6 +19981,17 @@ function closeChatSearch() {
   _searchMatches = []; _searchIdx = -1;
   if ($i('searchCount')) $i('searchCount').textContent = '';
 }
+// What a search looks at in one message: its text, without the tool groups' own labels. A group's
+// head says "Commands: 3" and an opened one lists tool names and briefs — a query for "edits" must
+// not light up every answer that happened to run an Edit, and what a group shows changes when it is
+// opened, so the same query would match differently before and after a click.
+function _mwSearchText(m) {
+  if (!m) return '';
+  if (!m.querySelector || !m.querySelector('.tool-group')) return m.textContent || '';
+  const c = m.cloneNode(true);
+  c.querySelectorAll('.tool-group').forEach(g => g.remove());
+  return c.textContent || '';
+}
 function filterMessages(query) {
   _searchMatches = []; _searchIdx = -1;
   const msgs = document.querySelectorAll('#messages .mw');
@@ -19683,7 +20002,7 @@ function filterMessages(query) {
   }
   const q = query.toLowerCase();
   msgs.forEach(m => {
-    const text = m.textContent || '';
+    const text = _mwSearchText(m);
     const match = text.toLowerCase().includes(q);
     m.style.display = match ? '' : 'none';
     m.classList.remove('msg-highlight');
