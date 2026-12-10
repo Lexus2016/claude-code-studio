@@ -7758,7 +7758,10 @@ function extractFences(text) {
   return { text: out.join('\n'), blocks, open, openAt };
 }
 
-function renderMd(text) {
+// `opts.status === false` keeps a trailing `---` + status line as plain text. A timeline bubble
+// renders each paragraph on its own, so a paragraph in the MIDDLE of a turn that happens to end in
+// `---\n✅ Done — …` would otherwise become a pill, which the same text never does in a flat bubble.
+function renderMd(text, opts) {
   if (!text) return '';
 
   // 0. Normalize line endings (\r\n → \n)
@@ -7790,7 +7793,7 @@ function renderMd(text) {
   });
 
   // Promote a trailing status line into a colored pill (after escaping; emits raw HTML)
-  text = promoteStatusLine(text);
+  if (!opts || opts.status !== false) text = promoteStatusLine(text);
   // Key-value facts grid from a run of "**Key:** value" lines
   text = parseKeyValueFacts(text);
 
@@ -10677,6 +10680,11 @@ function syncTurnBody(mw, text, calls, opts) {
   }
   if (!body._tl) { body._tl = true; body.textContent = ''; }
   const segs = turnSegments(text, list);
+  // The status pill belongs to the END of the turn's text — the last TEXT segment (a group may
+  // follow it: a call made at the very end). An earlier paragraph that ends in a status-shaped line
+  // stays plain, exactly as it is in a flat bubble where that line is not at the end.
+  let lastText = -1;
+  segs.forEach((seg, i) => { if (!seg.calls) lastText = i; });
   segs.forEach((seg, i) => {
     const last = i === segs.length - 1;
     let node = body.children[i];
@@ -10686,8 +10694,14 @@ function syncTurnBody(mw, text, calls, opts) {
     } else {
       if (!node || !node.classList.contains('tl-text')) { const d = document.createElement('div'); d.className = 'tl-text'; body.insertBefore(d, node || null); node = d; }
       const tail = live && last;                       // only the last paragraph is still growing
+      const pill = i === lastText;
       const src = seg.text.replace(/^[\r\n]+/, '');
-      if (node._src !== src || node._tail !== tail) { node.innerHTML = tail ? renderStreaming(src) : renderMd(src); node._src = src; node._tail = tail; }
+      // `pill` is part of the cache key: a paragraph that was last and stops being last (a call and
+      // more text arrived after it) must be repainted without its pill.
+      if (node._src !== src || node._tail !== tail || node._pill !== pill) {
+        node.innerHTML = tail ? renderStreaming(src) : renderMd(src, { status: pill });
+        node._src = src; node._tail = tail; node._pill = pill;
+      }
     }
   });
   while (body.children.length > segs.length) body.removeChild(body.lastChild);

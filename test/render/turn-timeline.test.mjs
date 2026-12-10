@@ -16,12 +16,12 @@ const NAMES = ['relabelToolGroups', '_rebaseTimeline', '_mwSearchText', 'turnSeg
   '_bubbleText', '_toolRowEl', '_toolGroupEl', '_toolGroupUpdate', '_toolGroupLoadInputs', 'syncTurnBody', 'paintTurnBody',
   '_toolLabel', '_toolInputBrief', '_shortenPath', '_hasTimeline'];
 function load() {
-  const calls = { md: 0, st: 0, fetches: [] };
+  const calls = { md: 0, st: 0, fetches: [], mdOpts: [] };
   const labels = { 'tg.cmd': 'Commands', 'tg.read': 'Reads', 'tg.edit': 'Edits', 'tg.mcp': 'Integrations', 'tg.other': 'Other' };
   Object.assign(globalThis, {
     document: makeDocument(),
     t: k => labels[k] || k,
-    renderMd: s => { calls.md++; return `<md>${s}</md>`; },
+    renderMd: (s, o) => { calls.md++; calls.mdOpts.push(o); return `<md>${s}</md>`; },
     renderStreaming: s => { calls.st++; return `<st>${s}</st>`; },
     _toolLabels: {},           // _toolLabel reads a module-level table; an empty one falls through to the raw name
     currentSessionId: 'S1',
@@ -203,7 +203,9 @@ test('syncTurnBody: a repaint RECONCILES — the group the user opened, its rows
   assert.strictEqual(g0.querySelector('.tg-body').children[0], row0, 'its first row was not rebuilt');
   assert.strictEqual(g0.querySelector('.tg-body').children.length, 3, 'the new call was appended');
   assert.strictEqual(g0.querySelector('.tg-summary').textContent, 'Commands: 1 · Reads: 1 · Edits: 1');
-  assert.ok(c.md - mdBefore <= 1, 'the finished paragraph was not re-rendered by a repaint that did not touch it');
+  // two renders and no more: the new middle paragraph, and ONCE the old first one — it stopped being the
+  // last text segment and so lost the right to a status pill (see the pill tests below)
+  assert.ok(c.md - mdBefore <= 2, 'a finished paragraph was re-rendered by a repaint that did not touch it');
   // the SAME input again changes nothing at all
   const snap = body.children.map(n => n.innerHTML);
   const stBefore = c.st, mdAfter = c.md;
@@ -252,6 +254,42 @@ test('paintTurnBody: an agent-tagged turn (a call without `g`) keeps the flat bo
   assert.strictEqual(mw.querySelector('.tool-group'), null);
   paintTurnBody(mw, 'bot says hi', [{ tool: 'Bash', g: 1, at: 3 }, { tool: 'X' }], false);    // mixed
   assert.strictEqual(mw.querySelector('.tool-group'), null);
+});
+
+test('status pill: only the text segment that holds the END of the turn may become one', () => {
+  const c = load();
+  const mw = bubble();
+  // "---\n✅ Done — …" at the end of paragraph 1 (a mid-turn status line), a call, paragraph 2
+  const text = 'Part A\n\n---\n✅ Done — step one\n\nPart B';
+  const at = text.indexOf('\n\nPart B');
+  syncTurnBody(mw, text, [call('Bash', at)], { live: false });
+  const flags = c.mdOpts.map(o => o && o.status);
+  assert.deepStrictEqual(flags, [false, true], 'paragraph 1 is mid-turn (no pill), paragraph 2 is the end');
+  // a call made at the very END of the text: the last TEXT segment is still the one before the group
+  const c2 = load(); const mw2 = bubble();
+  const t2 = 'Part A\n\n---\n✅ Done — all';
+  syncTurnBody(mw2, t2, [call('Bash', t2.length)], { live: false });
+  assert.deepStrictEqual(c2.mdOpts.map(o => o && o.status), [true], 'a group after the last text does not take the pill away');
+  // a flat bubble is untouched: no options at all, the renderer's default
+  const c3 = load(); const mw3 = bubble();
+  syncTurnBody(mw3, t2, [], { live: false });
+  assert.deepStrictEqual(c3.mdOpts, [undefined]);
+});
+
+test('status pill: a paragraph that stops being last is repainted once, then left alone', () => {
+  const c = load();
+  const mw = bubble();
+  const log = [call('Bash', 6)];
+  syncTurnBody(mw, 'Part A', log, { live: true });
+  const before = c.mdOpts.length;
+  assert.strictEqual(c.mdOpts[before - 1].status, true, 'while it is the last text it may take a pill');
+  log.push(call('Read', 20));
+  syncTurnBody(mw, 'Part A\n\nPart B go on', log, { live: true });
+  const painted = c.mdOpts.slice(before).map(o => o && o.status);
+  assert.ok(painted.includes(false), 'the old paragraph was repainted without its pill');
+  const n = c.mdOpts.length;
+  syncTurnBody(mw, 'Part A\n\nPart B go on', log, { live: true });
+  assert.strictEqual(c.mdOpts.length, n, 'and the next identical repaint writes nothing');
 });
 
 test('XSS: a tool name or brief from a model is text, never markup', () => {
@@ -424,15 +462,22 @@ test('_rebaseTimeline: no text yet, no calls, an agent-tagged call, and a bad of
   assert.deepStrictEqual(rebased('abc', 'abc', [500]).map(e => e.at), [3], 'an offset past the old text counts as its end');
 });
 
-test('_rebaseTimeline: a long turn is linear — 785 calls over 300 000 characters is not a stall', () => {
+test('_rebaseTimeline: a long turn is linear — 4x the turn costs about 4x, not 16x', () => {
   load();
-  const text = Array.from({ length: 30000 }, (_, i) => `word${i}`).join(' ');
-  const ats = Array.from({ length: 785 }, (_, i) => Math.floor((i / 785) * text.length));
-  const t0 = Date.now();
-  const log = rebased(text, text.replace(/ /g, '  ') + ' more', ats);
-  const ms = Date.now() - t0;
-  assert.ok(ms < 500, `took ${ms} ms`);
-  assert.strictEqual(log.stale, undefined);
+  const mk = (words, calls) => {
+    const text = Array.from({ length: words }, (_, i) => `word${i}`).join(' ');
+    return { text, ats: Array.from({ length: calls }, (_, i) => Math.floor((i / calls) * text.length)) };
+  };
+  const run = ({ text, ats }) => { const t0 = process.hrtime.bigint(); const log = rebased(text, text.replace(/ /g, '  ') + ' more', ats); return { ms: Number(process.hrtime.bigint() - t0) / 1e6, log }; };
+  run(mk(2000, 50));                                   // warm the JIT: the first run pays for compilation
+  // the best of three: a slow neighbour on a shared runner inflates one sample, never all of them
+  const best = (spec) => Math.min(...[1, 2, 3].map(() => run(spec).ms));
+  const small = best(mk(7500, 196)), big = best(mk(30000, 785));
+  const last = run(mk(30000, 785));
+  console.log(`  (rebase: ${small.toFixed(2)} ms for 7 500 words / 196 calls, ${big.toFixed(2)} ms for 30 000 words / 785 calls)`);
+  // a quadratic walk would take ~16x; the floor keeps a sub-millisecond baseline from making the ratio noise
+  assert.ok(big < Math.max(small, 1) * 8, `4x the input took ${(big / Math.max(small, 1)).toFixed(1)}x as long`);
+  assert.strictEqual(last.log.stale, undefined);
 });
 
 test('both catch-up sites of the text frame rebase the offsets; nobody drops them to the trailing layout by hand', () => {

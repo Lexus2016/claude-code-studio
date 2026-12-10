@@ -24,7 +24,7 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const WebSocket = require('ws');
 const Database = require('better-sqlite3');
 
@@ -69,7 +69,10 @@ const binDir = path.join(HOME_DIR, '.local', 'bin');
 fs.mkdirSync(binDir, { recursive: true });
 fs.writeFileSync(path.join(binDir, 'claude'), `#!${process.execPath}
 const fs = require('fs'), path = require('path');
-if (process.argv.includes('haiku')) process.exit(0);          // title generation, never the turn under test
+// Only a real turn counts. Title generation (haiku) and any boot-time probe (--version, mcp list, a
+// capability check on a CI image) are not --output-format stream-json; a counted probe would shift every
+// scripted turn after it and the three turns below would be drawn from the wrong scripts.
+if (!process.argv.includes('stream-json') || process.argv.includes('haiku')) process.exit(0);
 const counter = path.join(${JSON.stringify(HOME_DIR)}, 'run-count');
 let n = 0; try { n = Number(fs.readFileSync(counter, 'utf8')) || 0; } catch {}
 fs.writeFileSync(counter, String(n + 1));
@@ -180,6 +183,48 @@ const shape = segs => segs.map(s => (s.calls ? { calls: s.calls.map(c => c.tool 
   check('reload: the scan back stops at anything that is not an own tool row, and reads text_at',
     [html.includes("if (raw[j].type !== 'tool' || raw[j].agent_id) break;"),
       html.includes('at: Number.isSafeInteger(raw[j].text_at) ? raw[j].text_at : null')], [true, true]);
+  // ── write order: a reload can only attach a tool row that was saved BEFORE the turn's text row ──
+  // The scan walks back from the text row and stops at the first row that is not an own tool row (a
+  // thinking row is skipped). A path that saved its text row first would draw a timeline LIVE and a
+  // flat bubble after a reload — silently, because every row is still there. Checked in the source,
+  // per path, because the scripted turns above only exercise the API one.
+  const fnBody = (name) => {
+    const m = new RegExp(`^(?:async )?function ${name}\\(`, 'm').exec(serverSrc);
+    if (!m) return '';
+    const rest = serverSrc.slice(m.index + 1);
+    const next = rest.search(/^(?:async )?function \w+\(/m);
+    return next === -1 ? rest : rest.slice(0, next);
+  };
+  const order = (body, toolNeedles, textNeedle) => {
+    const iText = body.indexOf(textNeedle);
+    if (iText < 0) return `text save not found (${textNeedle})`;
+    for (const n of toolNeedles) {
+      const i = body.indexOf(n);
+      if (i < 0) return `tool site not found (${n})`;
+      if (i > iText) return `tool row written AFTER the text row (${n})`;
+    }
+    return 'ok';
+  };
+  check('write order, API path (runCliSingle): tool rows during the stream, the text row at the end',
+    order(fnBody('runCliSingle'), ['addToolRow(sessionId, name, inp, null, fullText.length)'], "stmts.addMsg.run(sessionId, 'assistant', 'text', fullText"), 'ok');
+  check('write order, SSH path (runSshSingle)',
+    order(fnBody('runSshSingle'), ['addToolRow(sessionId, name, inp, null, fullText.length)'], "stmts.addMsg.run(sessionId, 'assistant', 'text', fullText"), 'ok');
+  check('write order, Kanban / scheduled task (startTask): both the engine loop and the API loop save tools before the one text row',
+    order(fnBody('startTask'),
+      ['addToolRow(sessionId, ev.name, ev.input, null, toolInput.textOffset(fullText.length, ev.textAt))', 'addToolRow(sessionId, name, inp, null, fullText.length)'],
+      "stmts.addMsg.run(sessionId, 'assistant', 'text', fullText"), 'ok');
+  check('write order, Telegram engine consumer: the toolEvents loop sits before the text row',
+    order(fnBody('processTelegramChat'), ['addToolRow(sessionId, ev.name, ev.input, null, ev.textAt)'], "stmts.addMsg.run(sessionId,'assistant','text',r.fullText"), 'ok');
+  {
+    // processChat's engine branch lives inside the socket handler, not in a named function: compare the
+    // two statements by position, and require them to be one block apart (a copy elsewhere would not be)
+    const iTool = serverSrc.indexOf('addToolRow(localSessionId, ev.name, ev.input, null, ev.textAt)');
+    const iText = serverSrc.indexOf("stmts.addMsg.run(localSessionId,'assistant','text',r.fullText");
+    check('write order, chat engine branch (processChat): tool rows, thinking, then the text row — one block',
+      [iTool > 0, iText > iTool, iText - iTool < 700], [true, true, true]);
+  }
+  check('reload: a thinking row between the tool rows and the text row does not end the scan',
+    html.includes("if (raw[j].type === 'thinking') continue;"), true);
   check('the endpoint sits below the auth middleware',
     serverSrc.indexOf('app.use(auth.authMiddleware);') > 0 && serverSrc.indexOf('app.use(auth.authMiddleware);') < serverSrc.indexOf("app.get('/api/sessions/:id/tool-inputs'"), true);
 
@@ -189,6 +234,17 @@ const shape = segs => segs.map(s => (s.calls ? { calls: s.calls.map(c => c.tool 
   const sid = created.json && created.json.id;
   if (!sid) die('could not create a session');
   const ws = await openWs().catch(e => die(e.message));
+
+  // the fake counts only REAL turns: a probe (a version check, an mcp list, title generation) must not
+  // consume a scripted one, or a CI image that probes the CLI at boot draws the wrong script for turn 1
+  {
+    const counterFile = path.join(HOME_DIR, 'run-count');
+    const read = () => { try { return fs.readFileSync(counterFile, 'utf8'); } catch { return '(none)'; } };
+    const before = read();
+    const bin = path.join(binDir, 'claude');
+    for (const args of [['--version'], ['mcp', 'list'], ['-p', 'title', '--model', 'haiku', '--output-format', 'text']]) spawnSync(bin, args, { env: { ...process.env, HOME: HOME_DIR } });
+    check('a probe of the fake claude (--version, mcp list, title generation) does not consume a scripted turn', read(), before);
+  }
 
   const turnFrames = [];
   for (let i = 0; i < TURNS.length; i++) {
