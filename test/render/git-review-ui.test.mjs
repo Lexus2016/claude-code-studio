@@ -277,7 +277,9 @@ test('source pins: the review writes no markup, and the chip offers it exactly w
   const r = /reviewOpt\.style\.display = (\([^;]+\)) \? '' : 'none';/.exec(HTML);
   assert.ok(m && r && m[1] === r[1], 'the review option must follow the merge option\'s condition');
   assert.ok(/onclick="gitChipReview\(\)"/.test(HTML) && /onclick="gitReviewMerge\(\)"/.test(HTML));
-  assert.ok(/'renderGitReview',\n\];/.test(HTML), 'a language switch must repaint the open dialog');
+  // Membership, not position: the list is appended to by every feature that repaints on a language switch
+  // (the notification control was the second one), and a pin on "is the last entry" fails the next one for no reason.
+  assert.ok(/const I18N_RERENDER = \[[^\]]*'renderGitReview'[^\]]*\];/.test(HTML), 'a language switch must repaint the open dialog');
 });
 
 test('five languages carry every string the dialog uses', () => {
