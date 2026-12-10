@@ -105,6 +105,7 @@ const chatDefaults = require('./chat-defaults');
 // walked away from, and name an `error_max_turns` that did not come from our budget.
 const runContinuation = require('./run-continuation');
 const toolInput = require('./tool-input');
+const streamEvents = require('./stream-events');
 // "Open in VS Code" (#63). Pure link/argv builder; the spawn half lives next to
 // the endpoint below, because only that half needs the filesystem.
 const editorLinks = require('./editor-links');
@@ -1577,6 +1578,11 @@ const sessionWatchers = new Map(); // sessionId → Set<WebSocket>
 const taskBuffers = new Map();     // taskId → accumulated text (for late subscribers)
 const chatBuffers = new Map();     // sessionId → accumulated text for direct chat (for catch-up on reconnect)
 const MAX_CHAT_BUFFER = 2 * 1024 * 1024; // 2 MB cap per session — prevents unbounded growth
+// How often a streaming turn writes its text so far to `sessions.partial_text` (what a reload shows if the turn is
+// interrupted). It used to be every fifth `onText` call, which was a few times per MINUTE while each call was a whole
+// message; with the text arriving as it is written (stream-events.js) a call is a few words and every fifth one is
+// several writes per second of an ever-longer string. Time, not a count, is what bounds the cost.
+const PARTIAL_TEXT_EVERY_MS = 1500;
 const sessionQueues = new Map();   // sessionId → [msg, ...] — queue persistence across WS reconnects (page refresh)
 const activeChatSessions = new Set(); // Cross-connection lock: prevents two WS connections from running processChat on the same session
 const sessionQueueCleanupTimers = new Map(); // sessionId → setTimeout handle — delayed cleanup to survive WS reconnect race
@@ -3080,11 +3086,23 @@ setInterval(() => {
   }
 }, 60000);
 
+// How much text one buffered frame may hold for a viewer that is away (see mergeFrames in stream-events.js).
+const PROXY_MERGE_MAX_CHARS = 4096;
+
 class WsProxy {
   constructor(ws) { this._ws = ws; this._buffer = []; }
   send(data) {
     if (this._ws && this._ws.readyState === 1) {
       this._ws.send(data);
+      return;
+    }
+    // Away: a turn streams its text a few words at a time, so a thousand entries are a few minutes of ONE answer —
+    // and everything after the cap, the calls and `done` included, was dropped. Neighbouring text frames of the same
+    // destination are kept as one entry instead; the text is the same, the slots are not spent on it.
+    const last = this._buffer.length ? this._buffer[this._buffer.length - 1] : null;
+    const merged = last === null ? null : streamEvents.mergeFrames(last, data, PROXY_MERGE_MAX_CHARS);
+    if (merged !== null) {
+      this._buffer[this._buffer.length - 1] = merged;
     } else if (this._buffer.length < 1000) {
       this._buffer.push(data);
     } else {
@@ -4324,8 +4342,8 @@ function isResettableClaudeSessionError(errorText = '') {
  *  delivered into the wrong tab.
  *
  *  The `onText` handlers keep their own inline copy on purpose: that is streamed model
- *  output, not a status notice. It also writes `stmts.setPartialText` every fifth
- *  chunk, so folding it in here would put a SQLite write behind a "send a notice" name.
+ *  output, not a status notice. It also writes `stmts.setPartialText` on a timer
+ *  (PARTIAL_TEXT_EVERY_MS), so folding it in here would put a SQLite write behind a "send a notice" name.
  *  Runners outside these two loops (taskWorker, the multi-agent members, bots) are
  *  untouched too — they buffer into `taskBuffers`, tag frames with `agent:`, or persist
  *  only, so they are structurally similar rather than the same thing.
@@ -4356,7 +4374,7 @@ async function runCliSingle(p) {
     ? ['View','GlobTool','GrepTool','ListDir','ReadNotebook', ...mcpTools]
     : ['Bash','View','GlobTool','GrepTool','ReadNotebook','NotebookEditCell','ListDir','SearchReplace','Write', ...mcpTools];
   const effectiveMaxTurns = maxTurns || 30;
-  let fullText = '', fullThinking = '', newCid = claudeSessionId, chunkCount = 0;
+  let fullText = '', fullThinking = '', newCid = claudeSessionId, lastPartialAt = 0;
   let currentPrompt = prompt;
   let continueCount = 0;
   let rateLimitWaitCount = 0;
@@ -4410,14 +4428,19 @@ async function runCliSingle(p) {
 
     cli.send({ prompt: runPrompt, contentBlocks, sessionId: resumeId, model, maxTurns: effectiveMaxTurns, systemPrompt: sp, mcpServers, allowedTools: tools, abortController, forkSession: useFork, extraEnv: interruptEnv, extraSettings: interruptHookSettings, name, effort })
       .onText(t => {
+        // A stopped turn says nothing more. The CLI is killed on abort, but what it had already written sits in the
+        // pipe and is still read — and with text arriving a few words at a time that is dozens of frames, which the
+        // page drew as a second bubble under the "Stopped" one while the database kept them too. See stream-stop.test.js.
+        if (abortController?.signal?.aborted) return;
         fullText += t;
         { const _cb = (chatBuffers.get(sessionId) || '') + t; chatBuffers.set(sessionId, _cb.length > MAX_CHAT_BUFFER ? _cb.slice(-MAX_CHAT_BUFFER) : _cb); }
         ws.send(JSON.stringify({ type:'text', text:t, ...(tabId ? { tabId } : {}) }));
-        if (++chunkCount % 5 === 0) {
+        if (Date.now() - lastPartialAt >= PARTIAL_TEXT_EVERY_MS) {
+          lastPartialAt = Date.now();
           try { stmts.setPartialText.run(fullText, sessionId); } catch {}
         }
       })
-      .onThinking(t => { fullThinking += t; log.info('[THINKING-DIAG-CLI] onThinking fired', { len: t.length, totalLen: fullThinking.length, sessionId }); ws.send(JSON.stringify({ type:'thinking', text:t, ...(tabId ? { tabId } : {}) })); })
+      .onThinking(t => { if (abortController?.signal?.aborted) return; fullThinking += t; ws.send(JSON.stringify({ type:'thinking', text:t, ...(tabId ? { tabId } : {}) })); })
       .onTool((name, inp, useId) => {
         // Before the MCP early-return: a background launch is a fact about the run,
         // not about how this particular tool is rendered.
@@ -4763,7 +4786,7 @@ async function runSshSingle(p) {
     ? ['View','GlobTool','GrepTool','ListDir','ReadNotebook', ...mcpTools]
     : ['Bash','View','GlobTool','GrepTool','ListDir','SearchReplace','Write', ...mcpTools];
   const effectiveMaxTurns = maxTurns || 30;
-  let fullText = '', fullThinking = '', newCid = claudeSessionId, chunkCount = 0;
+  let fullText = '', fullThinking = '', newCid = claudeSessionId, lastPartialAt = 0;
   let currentPrompt = prompt;
   let continueCount = 0;
   let rateLimitWaitCount = 0;
@@ -4790,14 +4813,19 @@ async function runSshSingle(p) {
 
     ssh.send({ prompt: runPrompt, contentBlocks, sessionId: resumeId, model, maxTurns: effectiveMaxTurns, systemPrompt: sp, allowedTools: tools, abortController, forkSession: useFork, name, effort })
       .onText(t => {
+        // A stopped turn says nothing more. The CLI is killed on abort, but what it had already written sits in the
+        // pipe and is still read — and with text arriving a few words at a time that is dozens of frames, which the
+        // page drew as a second bubble under the "Stopped" one while the database kept them too. See stream-stop.test.js.
+        if (abortController?.signal?.aborted) return;
         fullText += t;
         { const _cb = (chatBuffers.get(sessionId) || '') + t; chatBuffers.set(sessionId, _cb.length > MAX_CHAT_BUFFER ? _cb.slice(-MAX_CHAT_BUFFER) : _cb); }
         ws.send(JSON.stringify({ type:'text', text:t, ...(tabId ? { tabId } : {}) }));
-        if (++chunkCount % 5 === 0) {
+        if (Date.now() - lastPartialAt >= PARTIAL_TEXT_EVERY_MS) {
+          lastPartialAt = Date.now();
           try { stmts.setPartialText.run(fullText, sessionId); } catch {}
         }
       })
-      .onThinking(t => { fullThinking += t; log.info('[THINKING-DIAG-SSH] onThinking fired', { len: t.length, totalLen: fullThinking.length, sessionId }); ws.send(JSON.stringify({ type:'thinking', text:t, ...(tabId ? { tabId } : {}) })); })
+      .onThinking(t => { if (abortController?.signal?.aborted) return; fullThinking += t; ws.send(JSON.stringify({ type:'thinking', text:t, ...(tabId ? { tabId } : {}) })); })
       .onTool((name, inp, useId) => {
         runContinuation.applyBackgroundTool(bgState, name, inp);
         if (toolInput.isHiddenTool(name)) {

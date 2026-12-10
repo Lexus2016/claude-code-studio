@@ -7,6 +7,7 @@ const { StringDecoder } = require('string_decoder');
 const { agentsMdPreamble } = require('./agents-md');
 const { attachmentFileName } = require('./attachment-files');
 const { toolResultsOf } = require('./tool-input');
+const streamEvents = require('./stream-events');
 
 // Kill a child process and its tree. On Windows `proc.kill()` only kills the
 // direct child (cmd.exe), leaving grandchildren (node.exe) orphaned.
@@ -373,7 +374,7 @@ class ClaudeCLI {
     // Close stdin immediately (non-interactive)
     proc.stdin.end();
 
-    const h = { onText: null, onTool: null, onToolResult: null, onDone: null, onError: null, onSessionId: null, onThinking: null, onRateLimit: null, onResult: null, _deltaBlocks: new Set(), _detectedSid: sessionId || null };
+    const h = { onText: null, onTool: null, onToolResult: null, onDone: null, onError: null, onSessionId: null, onThinking: null, onRateLimit: null, onResult: null, _st: streamEvents.newStreamState(), _detectedSid: sessionId || null };
     const stdoutDecoder = new StringDecoder('utf8');
     const stderrDecoder = new StringDecoder('utf8');
     let buffer = '', stderrBuf = '', detectedSid = sessionId || null;
@@ -581,37 +582,13 @@ class ClaudeCLI {
   }
 
   _handle(data, h) {
-    // Reset per-block delta tracking at the start of each assistant turn
-    if (data.type === 'message_start') {
-      h._deltaBlocks = new Set();
-      h._hasEmittedText = false;
-    }
+    // The partial-message events of the TOP-LEVEL agent — what makes text appear as it is written. The CLI wraps
+    // them in {"type":"stream_event","event":{…}}; reading them is stream-events.js's whole job (and the place
+    // to read why this method used to look for an unwrapped shape that no CLI sends).
+    const ev = streamEvents.partialEvent(data);
+    if (ev) streamEvents.onPartial(h._st, ev, h);
 
-    // Inject paragraph separator between text blocks so post-tool text doesn't
-    // run together with pre-tool text. Covers both:
-    // - Same-turn: text(index:0) → tool(index:1) → text(index:2) — index > 0
-    // - Cross-turn: turn1 text → tool → turn2 text(index:0) — index resets to 0
-    // Using _hasEmittedText flag to detect cross-turn boundaries.
-    if (data.type === 'content_block_start' && data.content_block?.type === 'text' && h.onText) {
-      if (h._hasEmittedText) {
-        h.onText('\n\n');
-      }
-    }
-
-    // Handle streaming delta events (Anthropic API streaming format used by newer CLI versions)
-    if (data.type === 'content_block_delta' && data.delta) {
-      const idx = data.index ?? 0;
-      if (data.delta.type === 'text_delta' && data.delta.text && h.onText) {
-        h._deltaBlocks.add(idx);
-        h._hasEmittedText = true;
-        h.onText(data.delta.text);
-      } else if (data.delta.type === 'thinking_delta' && data.delta.thinking && h.onThinking) {
-        h._deltaBlocks.add(idx);
-        h.onThinking(data.delta.thinking);
-      }
-    }
-    // Handle assistant messages with content blocks (legacy format / tool_use)
-    // Skip text/thinking for blocks already streamed via content_block_delta (per-block check)
+    // A complete assistant message: its tool calls, and the text / thinking the stream did not already deliver.
     if (data.type === 'assistant' || data.role === 'assistant') {
       // Per-turn usage: each assistant message carries the usage of the API call
       // that produced it. input_tokens + cache_read + cache_creation = how full
@@ -624,19 +601,10 @@ class ClaudeCLI {
       }
       const content = data.content || data.message?.content || [];
       const blocks = Array.isArray(content) ? content : [{ type: 'text', text: String(content) }];
-      for (let i = 0; i < blocks.length; i++) {
-        const b = blocks[i];
-        const streamed = h._deltaBlocks.has(i);
-        if (b.type === 'text' && b.text && h.onText && !streamed) {
-          // Separate consecutive text blocks (cross-turn, or multiple text blocks in
-          // one assistant message) so they don't glue into "…end.Start…". Mirrors the
-          // streamed-path separator injected at content_block_start above. Server folds
-          // this into fullText, so it also fixes the run-together wall on session reload.
-          if (h._hasEmittedText) h.onText('\n\n');
-          h._hasEmittedText = true;
-          h.onText(b.text);
-        }
-        else if (b.type === 'thinking' && b.thinking && h.onThinking && !streamed) h.onThinking(b.thinking);
+      const msgId = data.message?.id;
+      for (const b of blocks) {
+        if (b.type === 'text') streamEvents.emitText(h._st, msgId, b.text, h);
+        else if (b.type === 'thinking') streamEvents.emitThinking(h._st, msgId, b.thinking, h);
         else if (b.type === 'tool_use' && h.onTool) {
           h.onTool(b.name, typeof b.input === 'string' ? b.input : JSON.stringify(b.input), b.id);
         }

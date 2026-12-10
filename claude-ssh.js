@@ -3,6 +3,7 @@ const { Client } = require('ssh2');
 const { remoteEnvPrelude, remoteEnvProbeCommand, parseRemoteEnvProbe } = require('./remote-env');
 const { StringDecoder } = require('string_decoder');
 const { toolResultsOf } = require('./tool-input');
+const streamEvents = require('./stream-events');
 const os  = require('os');
 const path = require('path');
 const fs  = require('fs');
@@ -220,7 +221,7 @@ class ClaudeSSH {
       onText: null, onTool: null, onToolResult: null, onDone: null, onError: null,
       onSessionId: null, onThinking: null, onRateLimit: null, onResult: null,
       onUsage: null,
-      _deltaBlocks: new Set(), _hasEmittedText: false,
+      _st: streamEvents.newStreamState(),
     };
 
     const stdoutDecoder = new StringDecoder('utf8');
@@ -504,34 +505,24 @@ class ClaudeSSH {
   }
 
   _handle(data, h) {
-    if (data.type === 'message_start') h._deltaBlocks = new Set();
-
-    if (data.type === 'content_block_start' && data.content_block?.type === 'text' && h.onText) {
-      if (h._hasEmittedText) h.onText('\n\n');
-    }
-
-    if (data.type === 'content_block_delta' && data.delta) {
-      const idx = data.index ?? 0;
-      if (data.delta.type === 'text_delta' && data.delta.text && h.onText) {
-        h._deltaBlocks.add(idx); h._hasEmittedText = true; h.onText(data.delta.text);
-      } else if (data.delta.type === 'thinking_delta' && data.delta.thinking && h.onThinking) {
-        h._deltaBlocks.add(idx); h.onThinking(data.delta.thinking);
-      }
-    }
+    // Partial-message events and the text / thinking they already delivered: see stream-events.js. This parser
+    // used to carry its own copy of that logic, with the same unwrapped shape no CLI sends.
+    const ev = streamEvents.partialEvent(data);
+    if (ev) streamEvents.onPartial(h._st, ev, h);
 
     if (data.type === 'assistant' || data.role === 'assistant') {
       // Per-turn usage: the last assistant message reflects real context-window
-      // occupancy (mirrors claude-cli.js:527-530).
+      // occupancy (mirrors claude-cli.js).
       const _usage = data.message?.usage || data.usage;
       if (_usage && h.onUsage && (_usage.input_tokens != null || _usage.cache_read_input_tokens != null)) {
         h.onUsage(_usage);
       }
       const content = data.content || data.message?.content || [];
       const blocks = Array.isArray(content) ? content : [{ type: 'text', text: String(content) }];
-      for (let i = 0; i < blocks.length; i++) {
-        const b = blocks[i], streamed = h._deltaBlocks.has(i);
-        if (b.type === 'text'     && b.text     && h.onText     && !streamed) { h._hasEmittedText = true; h.onText(b.text); }
-        else if (b.type === 'thinking' && b.thinking && h.onThinking && !streamed) h.onThinking(b.thinking);
+      const msgId = data.message?.id;
+      for (const b of blocks) {
+        if (b.type === 'text') streamEvents.emitText(h._st, msgId, b.text, h);
+        else if (b.type === 'thinking') streamEvents.emitThinking(h._st, msgId, b.thinking, h);
         else if (b.type === 'tool_use' && h.onTool) h.onTool(b.name, typeof b.input === 'string' ? b.input : JSON.stringify(b.input), b.id);
       }
     }
