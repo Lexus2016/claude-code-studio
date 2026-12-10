@@ -25,7 +25,8 @@ added to `messages` on the first start and no existing row is touched.
   row says `failed` and shows the line that says why (`Exit code 2 — make: *** [all] Error 1`).
   A failure is always said in words, never by colour alone. **Output of a call that worked is kept
   nowhere**; for a failed one only its first line is stored with the call, and it goes into the JSON
-  export. Until now the studio stored no tool output at all.
+  export. That line is whatever the tool printed first (a path, a URL, a message), so a secret the tool
+  printed there is kept too. Until now the studio stored no tool output at all.
 - **An opened Edit, MultiEdit or Write shows a diff card** instead of pretty-printed JSON, and an
   opened group says `Files: 3 · +12 −4 · Written: 1`. A Write is shown as lines written, not as a diff
   against a file nobody saved; a call that failed says `Not applied`; a row stored before 9.0 keeps its
@@ -36,7 +37,8 @@ added to `messages` on the first start and no existing row is touched.
   inputs now fit whole. **This is a privacy change, not only a size one:** the input of a Write or an
   Edit is file content, so a file the agent wrote (a `.env`, a config with a key in it) is now kept in
   the database on your machine, and in any JSON export you make, where before only its first 500
-  characters were. If you share exports, read them first. Old rows are not rewritten.
+  characters were. The same text also reaches your own browser in the live stream (up to 32 KB per call
+  instead of 600 characters). If you share exports, read them first. Old rows are not rewritten.
 - **Not in 9.0:** a reload in the middle of a turn still shows none of that turn's calls until it
   ends, and multi-agent and bot turns have no timeline.
 
@@ -125,7 +127,9 @@ added to `messages` on the first start and no existing row is touched.
 
 - Nothing to do. On the first start `messages` gains `text_at`, `tool_error` and `tool_brief`
   (nullable, `ALTER TABLE`, no row rewritten); every existing row keeps `NULL`, which renders as it did.
-- Chats that already exist keep their 500-character tool rows. Only new calls store more.
+- Chats that already exist keep their 500-character tool rows. Only new calls store more. Importing a CLI
+  session goes through the same limits now (it used to keep a call's whole input, uncapped), and an
+  imported chat has no recorded positions, so it keeps the counters bar instead of a timeline.
 - `config.json` and `.env` are not touched.
 
 #### Not in 9.0
