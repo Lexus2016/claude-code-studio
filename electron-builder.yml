@@ -2,8 +2,7 @@ appId: studio.claudecode.app
 productName: Claude Code Studio
 copyright: © Claude Code Studio
 
-# GitHub releases are the update feed for electron-updater (Win/Linux) and the
-# source of the dmg for the Homebrew Cask (macOS).
+# GitHub releases are the update feed for electron-updater on every OS (macOS included).
 publish:
   provider: github
   owner: Lexus2016
@@ -45,7 +44,6 @@ files:
   - "!**/*.bak"
   - "!dist-desktop/**"
   - "!public/screenshots/**"
-  - "!homebrew-tap/**"
   - "!README*"
   - "!CLAUDE.md"
   # SECURITY: never ship developer secrets or repo test/junk into the app bundle.
@@ -66,8 +64,8 @@ directories:
   buildResources: build
 
 mac:
-  # Apple Silicon only. macOS 27 no longer runs on Intel, and Homebrew — the only
-  # supported macOS channel — moved Intel to Tier 3 in September 2026. The arch is
+  # Apple Silicon only. macOS 27 no longer runs on Intel, and Homebrew moved Intel
+  # to Tier 3 in September 2026. The arch is
   # pinned here, not just on the CI command line, so a local `npm run dist:mac` on
   # any host produces the same artefact the release does.
   target:

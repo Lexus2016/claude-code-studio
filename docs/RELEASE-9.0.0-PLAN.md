@@ -14,10 +14,12 @@ Nothing in the first batch breaks anything. The major number is earned by two ch
    instead of 500 characters, and a turn keeps its text → tools → text order. Old chats must keep
    rendering unchanged; the database grows. This needs an upgrade rehearsal against an old
    `chats.db` before the tag.
-2. **The Homebrew cask is retired** (`CLAUDE.md` schedules it for ~2026-10-28 and points to
-   `docs/electron-desktop/MAC-SIGNING.md` for the steps; it is overdue). Pre-signing installs
-   update in-app instead. **To confirm** before it goes in the notes: read those steps and what
-   happens to a user who still runs `brew upgrade --cask`.
+2. **The Homebrew cask is retired** (`CLAUDE.md` scheduled it for ~2026-10-28; it was six weeks
+   overdue). The release script no longer bumps it. **What a user who still runs
+   `brew upgrade --cask` gets:** the cask in the tap still serves 8.1.0 (checked: signed, with the
+   in-app update feed), so brew lands them there and the app updates itself from it; a `disable!`
+   line in the tap closes the channel and is the one step that is not in this repository — it
+   waits for the owner's go together with the tag.
 
 ## Already on `main` since v8.1.0 (ships with 9.0.0)
 

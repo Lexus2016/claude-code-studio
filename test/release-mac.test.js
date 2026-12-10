@@ -10,8 +10,10 @@
 //   spctl says "Notarized Developer ID" about the app AND about the app inside the dmg.
 // - A stale latest-mac.yml in dist-desktop/ (from another version) would point every
 //   installed app at the wrong zip. It is checked against the version being released.
-// - The Homebrew cask is rewritten with regexes; a cask in another shape would be
-//   pushed with the new version and the old checksum. rewriteCask() refuses instead.
+// - There is no Homebrew step any more (retired with 9.0.0). The cask existed only so installs
+//   from before the signed release could reach it; the last pins below keep the script from
+//   growing it back, because a step after the upload that fails reports a published release
+//   as failed.
 //
 // Run: node test/release-mac.test.js
 'use strict';
@@ -103,30 +105,6 @@ check('...then from electron-builder.env, comments ignored', () =>
   assert.strictEqual(R.keychainProfile('# note\nAPPLE_KEYCHAIN_PROFILE=murable\n', {}), 'murable'));
 check('...and is null when neither names one', () => assert.strictEqual(R.keychainProfile('', {}), null));
 
-// ── cask ─────────────────────────────────────────────────────────────────────
-console.log('\nHomebrew cask (transitional):');
-const SHA = 'c'.repeat(64);
-const CASK = 'cask "claude-code-studio" do\n  version "7.17.0"\n  sha256 "' + 'a'.repeat(64) + '"\n\n  url "…"\nend\n';
-check('rewrites version and sha256', () => {
-  const out = R.rewriteCask(CASK, '7.18.0', SHA);
-  assert.ok(/^  version "7\.18\.0"$/m.test(out));
-  assert.ok(new RegExp(`^  sha256 "${SHA}"$`, 'm').test(out));
-});
-check('refuses the old per-arch shape instead of pushing a stale checksum', () => {
-  const old = 'cask "x" do\n  version "7.17.0"\n  sha256 arm:   "' + 'a'.repeat(64) + '",\n         intel: "' + 'b'.repeat(64) + '"\nend\n';
-  assert.throws(() => R.rewriteCask(old, '7.18.0', SHA), /sha256/);
-});
-check('refuses a cask without a version line', () =>
-  assert.throws(() => R.rewriteCask('cask "x" do\n  sha256 "' + 'a'.repeat(64) + '"\nend\n', '7.18.0', SHA), /version/));
-check('refuses a malformed checksum argument', () => assert.throws(() => R.rewriteCask(CASK, '7.18.0', 'nope'), /sha256/));
-check('refuses a cask with two sha256 lines (only one would be rewritten)', () =>
-  assert.throws(() => R.rewriteCask(CASK.replace('\n\n', '\n  sha256 "' + 'b'.repeat(64) + '"\n\n'), '7.18.0', SHA), /sha256/));
-check('the checksum pushed is the one GitHub serves for the dmg', () => {
-  assert.strictEqual(R.assetDigest([{ name: D, digest: 'sha256:' + SHA }], D), SHA);
-  assert.strictEqual(R.assetDigest([{ name: D }], D), null);
-  assert.strictEqual(R.assetDigest([], D), null);
-});
-
 // ── order ────────────────────────────────────────────────────────────────────
 console.log('\norder of operations (scripts/release-mac.js):');
 // Code only: the header explains, in prose, what `--publish always` would do.
@@ -150,21 +128,19 @@ check('existing mac assets are not overwritten without --force', () => {
   assert.ok(/force \? \['--clobber'\] : \[\]/.test(CODE), '--clobber not gated on --force');
   assert.ok(/if \(clash\.length && !force\) die\(/.test(CODE), 'existing assets are not refused');
 });
-check('the cask is bumped only after the upload', () => {
-  // --cask-only redoes just that step and must return before the build path.
-  const only = /if \(args\.includes\('--cask-only'\)\) \{[\s\S]*?\n  \}/.exec(MAIN);
-  assert.ok(only && /return;/.test(only[0]), 'no --cask-only branch that returns');
-  const rest = MAIN.slice(only.index + only[0].length);
-  const up = rest.indexOf('uploadAssets('), cask = rest.indexOf('bumpCask(');
-  assert.ok(up > 0 && cask > up, 'in the release path, bumpCask is not after uploadAssets');
+check('the upload is the last thing the release path does (nothing after it can fail a published release)', () => {
+  const m = /uploadAssets\(tag, files, force\);\n([\s\S]*?)\n\}/.exec(MAIN);
+  assert.ok(m, 'uploadAssets(tag, files, force) is not called from main()');
+  // Only the closing summary may follow it. Any other call is a step that can fail after the release is public.
+  const calls = (m[1].match(/[A-Za-z_][\w.]*\(/g) || []).filter((c) => c !== 'console.log(');
+  assert.deepStrictEqual(calls, [], 'a call after uploadAssets: ' + calls.join(' '));
 });
 
 const fnBody = (name) => (new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`).exec(CODE) || [''])[0];
-check('the cask checksum is compared with GitHub\'s before the tap is even cloned', () => {
-  const b = fnBody('bumpCask');
-  const cmp = b.indexOf('assetDigest('), clone = b.indexOf("'clone'");
-  assert.ok(cmp > 0 && clone > 0 && cmp < clone, 'assetDigest check missing or after git clone');
-  assert.ok(/if \(served !== sha\) throw/.test(b), 'a mismatch does not stop the bump');
+check('the Homebrew cask step is retired: no cask code, no --cask-only, no tap, no brew', () => {
+  assert.ok(!/cask|homebrew|--cask-only|HOMEBREW_TAP|bumpCask|rewriteCask/i.test(CODE), 'cask code is back in release-mac.js');
+  for (const gone of ['rewriteCask', 'bumpCask', 'assetDigest']) assert.strictEqual(R[gone], undefined, gone + ' is exported again');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'homebrew-tap')), 'homebrew-tap/ is back in the repository');
 });
 check('the dmg is detached before a failed check exits (die() skips a finally)', () => {
   const b = fnBody('verifyNotarized');

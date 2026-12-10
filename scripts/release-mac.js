@@ -3,9 +3,8 @@
  * scripts/release-mac.js — build, verify and publish the macOS release from this Mac
  *
  * Usage (after `npm run release …` has pushed the tag):
- *   npm run release:mac              build, verify, upload, bump the Homebrew cask
+ *   npm run release:mac              build, verify, upload
  *   npm run release:mac -- --force   overwrite mac assets already on the release
- *   npm run release:mac -- --cask-only   redo only the cask step (the dmg is on the release)
  *
  * The macOS build needs the Developer ID certificate and the notarytool keychain
  * profile, and both live only in this Mac's keychain — so it is not built in CI.
@@ -18,7 +17,10 @@
  *   3. Verify: codesign, spctl "Notarized Developer ID" on the app AND on the app
  *      inside the dmg, stapler, the bundle version, latest-mac.yml.
  *   4. gh release upload — only now, and only what was verified.
- *   5. Transitional (retire ~2026-10-28): bump the Homebrew cask.
+ *
+ * There is no step 5. Until 9.0.0 a fifth step bumped the Homebrew cask, which existed only
+ * so installs from before the signed release (whose update button runs `brew upgrade --cask`)
+ * could reach it. It was retired with 9.0.0 — docs/electron-desktop/MAC-SIGNING.md.
  *
  * Why the build never publishes by itself: electron-builder SKIPS notarization — one
  * log line, exit 0 — when the credentials are missing, and `--publish always` would
@@ -29,14 +31,11 @@
 
 const { execFileSync, spawnSync } = require('child_process');
 const fs   = require('fs');
-const os   = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist-desktop');
 const REPO = 'Lexus2016/claude-code-studio';
-const TAP  = 'Lexus2016/homebrew-claude-code-studio';
-const CASK = 'Casks/claude-code-studio.rb';
 
 // ── Pure helpers (exported for the test) ──────────────────────────────────────
 
@@ -89,31 +88,12 @@ function tagProblem({ version, headTags, dirty, headCommit, remoteTagCommit: rem
   return null;
 }
 
-// The checksum GitHub itself reports for a release asset ("sha256:<hex>").
-function assetDigest(assets, name) {
-  const a = (assets || []).find((x) => x.name === name);
-  const m = a && /^sha256:([a-f0-9]{64})$/.exec(String(a.digest || ''));
-  return m ? m[1] : null;
-}
-
 // The environment wins, then electron-builder.env — the same order electron-builder
 // itself uses (dotenv never overrides a variable that is already set).
 function keychainProfile(envFileText, env) {
   if (env && env.APPLE_KEYCHAIN_PROFILE) return env.APPLE_KEYCHAIN_PROFILE;
   const m = /^\s*APPLE_KEYCHAIN_PROFILE\s*=\s*(\S+)\s*$/m.exec(String(envFileText || ''));
   return m ? m[1] : null;
-}
-
-// sed-style rewriting exits happily when nothing matched; this refuses instead, so a
-// cask in any other shape is never pushed with the new version and the old checksum.
-function rewriteCask(rb, version, sha) {
-  if (!/^[a-f0-9]{64}$/.test(String(sha))) throw new Error(`not a sha256: ${sha}`);
-  // Exactly one of each: with two, only the first would be rewritten.
-  const versionRe = /^  version "[^"]*"$/gm;
-  const shaRe = /^  sha256 "[a-f0-9]{64}"$/gm;
-  if ((String(rb).match(versionRe) || []).length !== 1) throw new Error('cask must have exactly one `  version "…"` line');
-  if ((String(rb).match(shaRe) || []).length !== 1) throw new Error('cask must have exactly one single-arch `  sha256 "…"` line');
-  return rb.replace(versionRe, `  version "${version}"`).replace(shaRe, `  sha256 "${sha}"`);
 }
 
 // ── Side effects ──────────────────────────────────────────────────────────────
@@ -173,7 +153,7 @@ function preflight(version) {
     if (i === 0) console.log(`  … waiting for GitHub Release ${tag}`);
     spawnSync('sleep', ['5']);
   }
-  // A draft's download URLs are not public: the cask and every updater would 404.
+  // A draft's download URLs are not public: every updater would 404.
   if (JSON.parse(view.out).isDraft) die(`GitHub Release ${tag} is a draft — publish it first`);
   console.log(`  ✓ GitHub Release ${tag}`);
 }
@@ -242,34 +222,6 @@ function uploadAssets(tag, files, force) {
   console.log(`  ✓ ${files.length} files on the release`);
 }
 
-// Transitional: the cask exists only so installs from before the signed release —
-// whose update button runs `brew upgrade --cask` — can reach it. Retire ~2026-10-28
-// together with this step (docs/electron-desktop/MAC-SIGNING.md).
-function bumpCask(version, dmgPath) {
-  step('Bump the Homebrew cask (transitional)');
-  const sha = fileDigest(dmgPath, 'sha256', 'hex');
-  // The cask must carry the checksum of what GitHub serves, not of whatever file with
-  // that name is on disk now (--cask-only runs after the upload, possibly much later).
-  const served = assetDigest(releaseAssets(`v${version}`), path.basename(dmgPath));
-  if (!served) throw new Error(`GitHub reports no sha256 for ${path.basename(dmgPath)} on v${version}`);
-  if (served !== sha) throw new Error(`${path.basename(dmgPath)} on disk is not the one on the release (${sha.slice(0, 12)}… vs ${served.slice(0, 12)}…)`);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccs-tap-'));
-  try {
-    sh('git', ['clone', '-q', `https://github.com/${TAP}.git`, dir]);
-    const file = path.join(dir, CASK);
-    const before = fs.readFileSync(file, 'utf8');
-    const after = rewriteCask(before, version, sha);
-    if (after === before) { console.log('  ✓ cask already at this version and checksum'); return; }
-    fs.writeFileSync(file, after);
-    const who = ['-c', `user.name=${sh('git', ['config', 'user.name']).trim()}`, '-c', `user.email=${sh('git', ['config', 'user.email']).trim()}`];
-    sh('git', [...who, 'commit', '-q', '-am', `chore: claude-code-studio ${version}`], { cwd: dir });
-    sh('git', ['push', '-q', 'origin', 'HEAD'], { cwd: dir });
-    console.log(`  ✓ cask → ${version} (${sha.slice(0, 12)}…)`);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
-
 async function main() {
   if (process.platform !== 'darwin') die('the macOS release is built on macOS');
   const args = process.argv.slice(2);
@@ -278,12 +230,6 @@ async function main() {
   const tag = `v${version}`;
   const files = macArtifacts(version).map((f) => path.join(DIST, f));
   console.log(`\n🍎 macOS release ${tag}`);
-
-  if (args.includes('--cask-only')) {
-    if (!fs.existsSync(files[0])) die(`no ${files[0]} — the cask checksum is computed from the uploaded dmg`);
-    try { bumpCask(version, files[0]); } catch (e) { die(e.message); }
-    return;
-  }
 
   preflight(version);
   build();
@@ -297,14 +243,9 @@ async function main() {
   if (problem) die(problem);
   console.log('  ✓ latest-mac.yml describes exactly these files');
   uploadAssets(tag, files, force);
-  try {
-    bumpCask(version, files[0]);
-  } catch (e) {
-    die(`the release is published, but the cask bump failed: ${e.message}\n   Retry with: npm run release:mac -- --cask-only`);
-  }
   console.log(`\n✅ macOS ${tag} is on https://github.com/${REPO}/releases/tag/${tag}\n`);
 }
 
-module.exports = { macArtifacts, latestMacProblem, isNotarized, remoteTagCommit, tagProblem, assetDigest, keychainProfile, rewriteCask, verifyNotarized };
+module.exports = { macArtifacts, latestMacProblem, isNotarized, remoteTagCommit, tagProblem, keychainProfile, verifyNotarized };
 
 if (require.main === module) main().catch((e) => die(e.stack || e.message));
