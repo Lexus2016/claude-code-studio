@@ -14,7 +14,9 @@ import { dirname, join } from 'node:path';
 
 const NAMES = ['relabelToolGroups', '_rebaseTimeline', '_mwSearchText', 'turnSegments', 'toolCategory', 'toolGroupCounts', '_grouped', '_markTimelineStale', '_copyToolLog',
   '_bubbleText', '_toolRowEl', '_toolRowMark', 'toolGroupErrors', '_toolGroupEl', '_toolGroupUpdate', '_toolGroupLoadInputs', 'syncTurnBody', 'paintTurnBody',
-  '_toolLabel', '_toolInputBrief', '_shortenPath', '_hasTimeline'];
+  '_toolLabel', '_toolInputBrief', '_shortenPath', '_hasTimeline',
+  // T4: a row opened draws its diff card, and an opened group says what it changed
+  '_toolDetailFill', '_toolGroupDiffSum', 'toolDiff', 'toolDiffSummary', '_diffField', '_diffHunk', '_diffRowEl', '_diffRowsEl', '_diffCardEl'];
 function load() {
   const calls = { md: 0, st: 0, fetches: [], mdOpts: [] };
   const labels = { 'tg.cmd': 'Commands', 'tg.read': 'Reads', 'tg.edit': 'Edits', 'tg.mcp': 'Integrations', 'tg.other': 'Other', 'tg.err': 'Errors', 'tg.failed': 'failed' };

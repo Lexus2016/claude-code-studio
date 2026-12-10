@@ -969,6 +969,21 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
   white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow-y: auto;
   scrollbar-width: thin; scrollbar-color: rgba(139,148,158,.12) transparent;
 }
+.tl-detail.has-diff { white-space: normal; word-break: normal; max-height: 360px; overflow: auto; padding: 0; opacity: 1; }
+.df-head { display: flex; gap: 8px; padding: 4px 8px; border-bottom: 1px solid rgba(139,148,158,.14); }
+.df-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t1, inherit); }
+.df-stat { flex-shrink: 0; color: var(--t2); }
+.df-rows { width: max-content; min-width: 100%; }
+.df-row { display: flex; white-space: pre; padding-right: 8px; }
+.df-sign { width: 16px; flex-shrink: 0; text-align: center; user-select: none; }
+.df-add { background: rgba(63,185,80,.15); }
+.df-add .df-sign { color: var(--green); }
+.df-del { background: rgba(248,81,73,.15); }
+.df-del .df-sign { color: var(--red); }
+.df-ctx { opacity: .6; }
+.df-failed .df-rows { opacity: .55; }
+.df-failed .df-file { text-decoration: line-through; }
+.df-more, .df-sep, .df-note { padding: 1px 8px; color: var(--t2); font-style: italic; white-space: normal; }
 .tl-row .tl-fail { flex-shrink: 0; color: var(--red); font-size: 10px; font-weight: 600; }
 .tl-row .tl-fail:empty { display: none; }
 .tl-errline { margin: 1px 0 2px 48px; color: var(--red); opacity: .85; font-family: var(--font-mono); font-size: 10px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1855,6 +1870,9 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
 .tg-err { color: var(--red); white-space: nowrap; }
 .tg-err:empty { display: none; }
 .tool-group.has-err .tg-state { color: var(--red); }
+.tg-diffsum { font-size: 10px; color: var(--t2); padding: 2px 10px 4px 24px; }
+.tg-diffsum:empty { display: none; }
+.tool-group.collapsed .tg-diffsum { display: none; }
 .tg-chev { margin-left: auto; opacity: .6; transition: transform .15s; }
 .tool-group.collapsed .tg-chev { transform: rotate(-90deg); }
 .tool-group.collapsed .tg-body { display: none; }
@@ -5341,7 +5359,7 @@ const TRANSLATIONS = {
     'attach.file':'Додати файл (📎)',
     'drop.title':'Відпустіть, щоб прикріпити',
     'drop.hint':'Зображення та файли буде додано до повідомлення',
-    'tg.cmd':'Команди','tg.read':'Читання','tg.edit':'Зміни','tg.mcp':'Інтеграції','tg.other':'Інше','tg.err':'Помилки','tg.failed':'помилка','queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
+    'tg.cmd':'Команди','tg.read':'Читання','tg.edit':'Зміни','tg.mcp':'Інтеграції','tg.other':'Інше','tg.err':'Помилки','tg.failed':'помилка','df.files':'Файли','df.written':'Записано','df.lines':'Рядки','df.more':'Ще рядків','df.trimmed':'Решта цієї зміни не збережена','df.all':'Усі входження','df.notapplied':'Не застосовано','queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
     'interrupt.label':'Відправити як:','interrupt.stream':'📩 Уточнити поточне','interrupt.queue':'📝 Нове завдання (черга)',
     'interrupt.pill.clarify':'Уточнити','interrupt.pill.queue':'Черга','interrupt.pill.clarify.tip':'Натисніть щоб переключити на режим черги','interrupt.pill.queue.tip':'Натисніть щоб переключити на режим уточнення',
     'interrupt.queued':'Уточнення надіслано','interrupt.delivered':'Доставлено до Claude','interrupt.expired':'Завдання завершено',
@@ -5802,7 +5820,7 @@ const TRANSLATIONS = {
     'attach.file':'Attach file (📎)',
     'drop.title':'Drop to attach',
     'drop.hint':'Images and files will be added to your message',
-    'tg.cmd':'Commands','tg.read':'Reads','tg.edit':'Edits','tg.mcp':'Integrations','tg.other':'Other','tg.err':'Errors','tg.failed':'failed','queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
+    'tg.cmd':'Commands','tg.read':'Reads','tg.edit':'Edits','tg.mcp':'Integrations','tg.other':'Other','tg.err':'Errors','tg.failed':'failed','df.files':'Files','df.written':'Written','df.lines':'Lines','df.more':'More lines','df.trimmed':'The rest of this change was not stored','df.all':'All occurrences','df.notapplied':'Not applied','queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
     'interrupt.label':'Send as:','interrupt.stream':'📩 Clarify current','interrupt.queue':'📝 New task (queue)',
     'interrupt.pill.clarify':'Clarify','interrupt.pill.queue':'Queue','interrupt.pill.clarify.tip':'Click to switch to queue mode','interrupt.pill.queue.tip':'Click to switch to clarify mode',
     'interrupt.queued':'Clarification sent','interrupt.delivered':'Delivered to Claude','interrupt.expired':'Task ended',
@@ -6263,7 +6281,7 @@ const TRANSLATIONS = {
     'attach.file':'Прикрепить файл (📎)',
     'drop.title':'Отпустите, чтобы прикрепить',
     'drop.hint':'Изображения и файлы будут добавлены к сообщению',
-    'tg.cmd':'Команды','tg.read':'Чтение','tg.edit':'Правки','tg.mcp':'Интеграции','tg.other':'Прочее','tg.err':'Ошибки','tg.failed':'ошибка','queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
+    'tg.cmd':'Команды','tg.read':'Чтение','tg.edit':'Правки','tg.mcp':'Интеграции','tg.other':'Прочее','tg.err':'Ошибки','tg.failed':'ошибка','df.files':'Файлы','df.written':'Записано','df.lines':'Строки','df.more':'Ещё строк','df.trimmed':'Остальная часть этого изменения не сохранена','df.all':'Все вхождения','df.notapplied':'Не применено','queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
     'interrupt.label':'Отправить как:','interrupt.stream':'📩 Уточнить текущее','interrupt.queue':'📝 Новая задача (очередь)',
     'interrupt.pill.clarify':'Уточнить','interrupt.pill.queue':'Очередь','interrupt.pill.clarify.tip':'Нажмите чтобы переключить на режим очереди','interrupt.pill.queue.tip':'Нажмите чтобы переключить на режим уточнения',
     'interrupt.queued':'Уточнение отправлено','interrupt.delivered':'Доставлено в Claude','interrupt.expired':'Задание завершено',
@@ -6692,7 +6710,7 @@ const TRANSLATIONS = {
     "editor.opened":"Ouvert dans {{editor}}",
     "editor.hint":"Si rien ne s’est ouvert, {{editor}} n’est pas installé sur cette machine (un projet distant nécessite aussi l’extension Remote-SSH).",
     "editor.failed":"Impossible d’ouvrir dans {{editor}}","chip.remove":"Retirer","attach.file":"Joindre un fichier (📎)",
-    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","tg.cmd":"Commandes","tg.read":"Lectures","tg.edit":"Modifications","tg.mcp":"Intégrations","tg.other":"Autres","tg.err":"Erreurs","tg.failed":"échec","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
+    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","tg.cmd":"Commandes","tg.read":"Lectures","tg.edit":"Modifications","tg.mcp":"Intégrations","tg.other":"Autres","tg.err":"Erreurs","tg.failed":"échec","df.files":"Fichiers","df.written":"Écrit","df.lines":"Lignes","df.more":"Lignes en plus","df.trimmed":"Le reste de ce changement n’a pas été enregistré","df.all":"Toutes les occurrences","df.notapplied":"Non appliqué","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
     "queue.del.title":"Retirer de la file","interrupt.label":"Envoyer comme :","interrupt.stream":"📩 Clarifier en cours","interrupt.queue":"📝 Nouvelle tâche (file d'attente)",
     "interrupt.pill.clarify":"Clarifier","interrupt.pill.queue":"File d'attente","interrupt.pill.clarify.tip":"Cliquez pour passer en mode file d'attente",
     "interrupt.pill.queue.tip":"Cliquez pour passer en mode clarification","interrupt.queued":"Clarification envoyée","interrupt.delivered":"Remis à Claude","interrupt.expired":"Tâche terminée",
@@ -7051,7 +7069,7 @@ const TRANSLATIONS = {
     "editor.opened":"נפתח ב־{{editor}}",
     "editor.hint":"אם דבר לא נפתח — {{editor}} אינו מותקן במחשב הזה (פרויקט מרוחק דורש גם את התוסף Remote-SSH).",
     "editor.failed":"לא ניתן לפתוח ב־{{editor}}","chip.remove":"הסרה","attach.file":"צירוף קובץ (📎)","drop.title":"שחררו כאן לצירוף",
-    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","tg.cmd":"פקודות","tg.read":"קריאות","tg.edit":"עריכות","tg.mcp":"אינטגרציות","tg.other":"אחר","tg.err":"שגיאות","tg.failed":"נכשל","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
+    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","tg.cmd":"פקודות","tg.read":"קריאות","tg.edit":"עריכות","tg.mcp":"אינטגרציות","tg.other":"אחר","tg.err":"שגיאות","tg.failed":"נכשל","df.files":"קבצים","df.written":"נכתב","df.lines":"שורות","df.more":"עוד שורות","df.trimmed":"שאר השינוי לא נשמר","df.all":"כל המופעים","df.notapplied":"לא הוחל","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
     "interrupt.queue":"📝 משימה חדשה (תור)","interrupt.pill.clarify":"הבהרה","interrupt.pill.queue":"תור","interrupt.pill.clarify.tip":"לחצו למעבר למצב תור",
     "interrupt.pill.queue.tip":"לחצו למעבר למצב הבהרה","interrupt.queued":"ההבהרה נשלחה","interrupt.delivered":"נמסר ל-Claude","interrupt.expired":"המשימה הסתיימה","agents.title":"Agents פעילים",
     "sess.fork":"יצירת עותק של הצ'אט הזה עם אותה היסטוריית Claude","sess.fork.na":"פיצול לא זמין — אין סשן Claude CLI","sess.forked":"הסשן פוצל","sess.delete.tip":"מחיקת צ'אט",
@@ -10533,6 +10551,94 @@ function toolGroupErrors(calls) {
   return n;
 }
 
+// ── What a file-editing call changed (release 9.0.0, T4) ───────────────────────────────────────
+// All of it PURE: nothing here touches the DOM, so the row cap is applied before a single node exists. Limits
+// live inside the functions (a test loads functions, and one source of truth beats a constant the test would
+// have to restate).
+//
+// tool-input.js ends a field it had to trim with "\n…[+N chars not stored]". That is a note about the DATA, not a
+// line of the file: it must neither be drawn as an added line nor be diffed against the other side.
+function _diffField(v) {
+  let s = typeof v === 'string' ? v : '';
+  let trimmed = false;
+  const m = /\n…\[\+(\d+) chars not stored\]$/.exec(s);
+  if (m) { trimmed = true; s = s.slice(0, m.index); }
+  s = s.replace(/\r\n?/g, '\n');
+  const lines = s === '' ? [] : s.split('\n');
+  if (lines.length && lines[lines.length - 1] === '' && s.endsWith('\n')) lines.pop();   // a trailing newline is not a line
+  return { lines, trimmed };
+}
+// One replacement as rows: the lines both sides share at the start and the end are context (at most 2 each
+// way), the rest is `-` then `+`. The shared END is only known when both sides are whole — a trimmed field
+// ends somewhere nobody can see — so it is not looked for then, and the hunk says it is partial.
+function _diffHunk(oldV, newV, all) {
+  const CTX = 2;
+  const o = _diffField(oldV), n = _diffField(newV);
+  const trimmed = o.trimmed || n.trimmed;
+  if (!trimmed && o.lines.length === n.lines.length && o.lines.every((l, i) => l === n.lines[i])) return null;   // nothing changed
+  const max = Math.min(o.lines.length, n.lines.length);
+  let p = 0;
+  while (p < max && o.lines[p] === n.lines[p]) p++;
+  let q = 0;
+  if (!trimmed) while (q < max - p && o.lines[o.lines.length - 1 - q] === n.lines[n.lines.length - 1 - q]) q++;
+  const rows = [];
+  for (const t of o.lines.slice(Math.max(0, p - CTX), p)) rows.push({ k: ' ', t });
+  const del = o.lines.slice(p, o.lines.length - q), add = n.lines.slice(p, n.lines.length - q);
+  for (const t of del) rows.push({ k: '-', t });
+  for (const t of add) rows.push({ k: '+', t });
+  if (q) for (const t of o.lines.slice(o.lines.length - q, o.lines.length - q + CTX)) rows.push({ k: ' ', t });
+  return { rows, add: add.length, del: del.length, all: all === true, trimmed };
+}
+// The diff an Edit / MultiEdit / Write stands for, or null when this call has none or its input cannot be read
+// (a row from before 9.0 is a 500-character cut and does not parse — the caller falls back to the raw text).
+// A Write is NOT a diff: its old content is unknown, so it is "N lines written" with no `-` side and stays out
+// of the +/- totals; an overwrite of a 1000-line file must not read as "+1001 −0".
+function toolDiff(toolName, inputStr) {
+  const MAX_ROWS = 400;
+  const name = String(toolName || '');
+  if (name !== 'Edit' && name !== 'MultiEdit' && name !== 'Write') return null;
+  let o;
+  try { o = JSON.parse(inputStr); } catch { return null; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const file = typeof o.file_path === 'string' ? o.file_path : '';
+  const hunks = [];
+  let written = 0;
+  if (name === 'Write') {
+    if (typeof o.content !== 'string') return null;
+    const f = _diffField(o.content);
+    written = f.lines.length;
+    hunks.push({ rows: f.lines.map(t => ({ k: '+', t })), add: 0, del: 0, all: false, trimmed: f.trimmed });
+  } else {
+    const edits = name === 'MultiEdit' ? o.edits : [o];
+    if (!Array.isArray(edits)) return null;
+    for (const e of edits) {
+      if (!e || typeof e !== 'object') continue;
+      const h = _diffHunk(e.old_string, e.new_string, e.replace_all);
+      if (h) hunks.push(h);
+    }
+    if (!hunks.length) return null;                          // nothing changed: the raw input is the honest view
+  }
+  let budget = MAX_ROWS;                                     // before any DOM: a 32 KB file is ~1000 rows
+  for (const h of hunks) {
+    if (h.rows.length > budget) { const hidden = h.rows.length - budget; h.rows = h.rows.slice(0, budget); h.rows.push({ k: 'more', n: hidden }); budget = 0; }
+    else budget -= h.rows.length;
+  }
+  return { kind: name === 'Write' ? 'write' : 'edit', file, hunks, add: hunks.reduce((a, h) => a + h.add, 0), del: hunks.reduce((a, h) => a + h.del, 0), written, trimmed: hunks.some(h => h.trimmed) };
+}
+// What a group changed, from its calls' diffs: distinct files edited, the lines added and removed, and the files
+// written. A trimmed field makes the counts lower bounds (the caller prints "≥").
+function toolDiffSummary(diffs) {
+  const edited = new Set(), written = new Set();
+  let add = 0, del = 0, trimmed = false;
+  for (const d of Array.isArray(diffs) ? diffs : []) {
+    if (!d) continue;
+    if (d.kind === 'write') written.add(d.file || '?');
+    else { edited.add(d.file || '?'); add += d.add; del += d.del; }
+    if (d.trimmed) trimmed = true;
+  }
+  return { files: edited.size, add, del, written: written.size, trimmed };
+}
+
 // A bubble draws as a timeline only when EVERY call of its turn was recorded by the timeline path
 // (`g`). A turn with an agent-tagged call (multi-agent, bots) keeps the counters bar it always had.
 function _grouped(log) {
@@ -10615,19 +10721,91 @@ function _toolRowEl(entry) {
   const detail = document.createElement('div');
   detail.className = 'tl-detail';
   item.appendChild(detail);
-  let built = false;
   row.onclick = () => {
-    if (!built && entry.input) {
-      built = true;
-      // Pretty-print JSON; a row stored before 9.0 was cut mid-string and does not parse.
-      try { detail.textContent = JSON.stringify(JSON.parse(entry.input), null, 2); }
-      catch { detail.textContent = entry.input; }
-    }
+    if (!(entry._row && entry._row.built) && entry.input) _toolDetailFill(entry);
     item.classList.toggle('expanded');
   };
-  entry._row = { brief, item, fail, errLine };
+  entry._row = { brief, item, fail, errLine, detail, built: false };
   _toolRowMark(entry);
   return item;
+}
+
+// One diff row. A line of a file is whatever the model (or a repository) contains: textContent only, never markup.
+// The sign is a character as well as a colour. Shared by the tool cards here and by the merge review.
+function _diffRowEl(r) {
+  const el = document.createElement('div');
+  if (r.k === 'more') { el.className = 'df-row df-more'; el.textContent = `⋯ ${t('df.more')}: ${r.n}`; return el; }
+  el.className = 'df-row ' + (r.k === '+' ? 'df-add' : r.k === '-' ? 'df-del' : 'df-ctx');
+  const sign = document.createElement('span');
+  sign.className = 'df-sign';
+  sign.textContent = r.k === '+' ? '+' : r.k === '-' ? '−' : '';
+  const text = document.createElement('span');
+  text.className = 'df-text';
+  text.textContent = String(r.t == null ? '' : r.t);
+  el.appendChild(sign); el.appendChild(text);
+  return el;
+}
+function _diffRowsEl(rows) {
+  const box = document.createElement('div');
+  box.className = 'df-rows';
+  for (const r of Array.isArray(rows) ? rows : []) box.appendChild(_diffRowEl(r));
+  return box;
+}
+function _diffCardEl(d, opts) {
+  const failed = !!(opts && opts.failed);
+  const card = document.createElement('div');
+  card.className = failed ? 'df-card df-failed' : 'df-card';
+  const head = document.createElement('div');
+  head.className = 'df-head';
+  const file = document.createElement('span');
+  file.className = 'df-file';
+  file.textContent = d.file || '';
+  file.title = d.file || '';
+  const stat = document.createElement('span');
+  stat.className = 'df-stat';
+  stat.textContent = d.kind === 'write' ? `${t('df.written')} · ${t('df.lines')}: ${d.written}` : `${d.trimmed ? '≥ ' : ''}+${d.add} −${d.del}`;
+  head.appendChild(file); head.appendChild(stat);
+  card.appendChild(head);
+  // A call that FAILED changed nothing: the card shows what it tried, and says so in words.
+  if (failed) { const f = document.createElement('div'); f.className = 'df-note'; f.textContent = t('df.notapplied'); card.appendChild(f); }
+  d.hunks.forEach((h, i) => {
+    if (i) { const sep = document.createElement('div'); sep.className = 'df-sep'; sep.textContent = '⋯'; card.appendChild(sep); }
+    if (h.all) { const a = document.createElement('div'); a.className = 'df-note'; a.textContent = t('df.all'); card.appendChild(a); }
+    card.appendChild(_diffRowsEl(h.rows));
+    if (h.trimmed) { const n = document.createElement('div'); n.className = 'df-note'; n.textContent = t('df.trimmed'); card.appendChild(n); }
+  });
+  return card;
+}
+// Fills a row's detail the first time it is opened (a 32 KB Edit is not drawn for every row of a group): the
+// diff card for a file-editing call whose input reads, the pretty raw input for everything else — including a
+// row stored before 9.0, which was cut mid-string and does not parse.
+function _toolDetailFill(entry) {
+  const r = entry && entry._row;
+  if (!r || !entry.input) return;
+  r.built = true;
+  const d = toolDiff(String(entry.tool || entry.name || ''), entry.input);
+  while (r.detail.firstChild) r.detail.removeChild(r.detail.firstChild);
+  r.detail.classList.toggle('has-diff', !!d);
+  if (d) { r.detail.appendChild(_diffCardEl(d, { failed: entry.err === true })); return; }
+  try { r.detail.textContent = JSON.stringify(JSON.parse(entry.input), null, 2); }
+  catch { r.detail.textContent = entry.input; }
+}
+// "Files: 3 · +12 −4 · Written: 1" at the top of an opened group — `Label: N`, never a plural sentence. A call
+// known to have FAILED changed nothing and is left out; one whose input is not here yet is simply not counted.
+function _toolGroupDiffSum(el) {
+  const box = el && el.querySelector('.tg-diffsum');
+  if (!box) return;
+  const diffs = [];
+  for (const c of el._calls || []) {
+    if (!c || c.err === true || !c.input) continue;
+    if (c._diffIn !== c.input) { c._diffIn = c.input; c._diff = toolDiff(String(c.tool || c.name || ''), c.input); }   // parsed once per input
+    if (c._diff) diffs.push(c._diff);
+  }
+  const s = toolDiffSummary(diffs);
+  const parts = [];
+  if (s.files) parts.push(`${t('df.files')}: ${s.files} · ${s.trimmed ? '≥ ' : ''}+${s.add} −${s.del}`);
+  if (s.written) parts.push(`${t('df.written')}: ${s.written}`);
+  box.textContent = parts.join(' · ');
 }
 
 // A call that failed says so IN TEXT (colour alone is not a signal) and shows the line that says what went
@@ -10641,6 +10819,8 @@ function _toolRowMark(entry) {
   r.fail.textContent = failed ? t('tg.failed') : '';
   r.errLine.textContent = failed ? String(entry.errBrief || '') : '';
   r.errLine.title = failed ? String(entry.errBrief || '') : '';
+  // a diff card already drawn must follow: "not applied" appears when the answer arrives, labels follow a language switch
+  if (r.built && r.detail && r.detail.classList.contains('has-diff')) _toolDetailFill(entry);
 }
 
 function _toolGroupEl() {
@@ -10656,14 +10836,20 @@ function _toolGroupEl() {
     if (cls === 'tg-chev') s.textContent = '▾';
     head.appendChild(s);
   }
+  const sum = document.createElement('div');
+  sum.className = 'tg-diffsum';
   const body = document.createElement('div');
   body.className = 'tg-body';
   el.appendChild(head);
+  el.appendChild(sum);
   el.appendChild(body);
   head.onclick = () => {
     const collapsed = el.classList.toggle('collapsed');
     head.setAttribute('aria-expanded', String(!collapsed));
-    if (!collapsed) _toolGroupLoadInputs(el);
+    if (!collapsed) {
+      _toolGroupDiffSum(el);                                              // live inputs are already here
+      Promise.resolve(_toolGroupLoadInputs(el)).then(() => _toolGroupDiffSum(el));   // a reloaded group's arrive now
+    }
   };
   return el;
 }
@@ -10684,6 +10870,7 @@ function _toolGroupUpdate(el, calls, running) {
   if (calls.length < (el._rows || 0)) { while (body.firstChild) body.removeChild(body.firstChild); el._rows = 0; }
   for (let i = el._rows || 0; i < calls.length; i++) body.appendChild(_toolRowEl(calls[i]));
   el._rows = calls.length;
+  if (!el.classList.contains('collapsed')) _toolGroupDiffSum(el);
 }
 
 // A group's summary is built from translated labels at the moment it is drawn. A language switch repaints
@@ -10691,7 +10878,11 @@ function _toolGroupUpdate(el, calls, running) {
 // it was reloaded. The rows are not touched: `_toolGroupUpdate` appends only what is new.
 function relabelToolGroups() {
   document.querySelectorAll('.tool-group').forEach(g => {
-    if (g._calls) { _toolGroupUpdate(g, g._calls, g.classList.contains('running')); g._calls.forEach(_toolRowMark); }
+    if (g._calls) {
+      _toolGroupUpdate(g, g._calls, g.classList.contains('running'));
+      g._calls.forEach(_toolRowMark);
+      _toolGroupDiffSum(g);
+    }
   });
 }
 
@@ -10717,6 +10908,8 @@ async function _toolGroupLoadInputs(el) {
         // The answer: the lite load already said whether it failed (`err`); the one-line reason is only here.
         if (x && c.err === true) { c.errBrief = String(x.tool_brief || ''); _toolRowMark(c); }
         c._loading = false;
+        // a row the user opened before its input arrived is empty: fill it now
+        if (c._row && c._row.item && c._row.item.classList.contains('expanded') && !c._row.built && c.input) _toolDetailFill(c);
       }
     } catch { chunk.forEach(c => { c._loading = false; }); }   // a reopen tries again
   }
