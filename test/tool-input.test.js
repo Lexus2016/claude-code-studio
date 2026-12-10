@@ -6,7 +6,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { toolRowContent, toolFrameInput, textOffset, toolResultBrief, toolResultText, toolResultSummary, toolResultsOf, toolResultFrame, cleanToolUseId, TOOL_BRIEF_CAP, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS } = require('../tool-input');
+const { isHiddenTool, HIDDEN_TOOLS, toolRowContent, toolFrameInput, textOffset, toolResultBrief, toolResultText, toolResultSummary, toolResultsOf, toolResultFrame, cleanToolUseId, TOOL_BRIEF_CAP, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS } = require('../tool-input');
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -311,6 +311,40 @@ test('both parsers read the answer from a `user` record and pass the call id on'
 test('multi-agent and bot paths store NO answer: their rows belong to one agent, not the turn', () => {
   const botLine = server.split('\n').find(l => /addToolRow\(sessionId, n, i, bot\.id\)/.test(l));
   assert.ok(botLine && !/, ev\)|toolCalls/.test(botLine), 'the bot path must stay as it was');
+});
+
+console.log('the studio\'s own helper tools are hidden by the names the CLI really sends');
+test('isHiddenTool: the prefixed MCP names are hidden, the bare ones too, a third party\'s tool of the same word is not', () => {
+  for (const n of ['mcp___ccs_ask_user__ask_user', 'mcp___ccs_notify__notify_user', 'mcp___ccs_set_ui_state__set_ui_state', 'mcp___ccs_user_interrupt__check_user_messages',
+    'ask_user', 'notify_user', 'set_ui_state', 'check_user_messages']) assert.strictEqual(isHiddenTool(n), true, n);
+  // ours are `_ccs_*` servers; a tool that merely ends in the same word, or sits on another server, is the user's
+  for (const n of ['mcp__foo__notify_user', 'mcp___ccs_task_manager__create_task', 'mcp___ccs_bots__message_bot', 'Bash', 'AskUserQuestion', '', 'constructor', '__proto__']) assert.strictEqual(isHiddenTool(n), false, n);
+  for (const n of [undefined, null, 7, {}, [], () => {}]) assert.strictEqual(isHiddenTool(n), false, String(n));
+});
+test('the hidden list is exactly the four tools of the four `_ccs_*` servers, in both spellings', () => {
+  const servers = { ask_user: '_ccs_ask_user', notify_user: '_ccs_notify', set_ui_state: '_ccs_set_ui_state', check_user_messages: '_ccs_user_interrupt' };
+  const want = [];
+  for (const [tool, server] of Object.entries(servers)) want.push(tool, 'mcp__' + server + '__' + tool);
+  assert.deepStrictEqual([...HIDDEN_TOOLS].sort(), want.sort());
+});
+test('the prefixed names are the ones server.js itself hands the CLI as the studio\'s tools (its allow-list), and each server really registers that tool', () => {
+  // The names in server.js's `mcpTools` arrays were written by hand against the CLI; every hidden-tool check in the first 9.0.0
+  // compared against the BARE names and never matched. Tie the two lists together so neither can drift on its own.
+  const allow = new Set(server.match(/mcp___ccs_[a-z_]+__[a-z_]+/g) || []);
+  for (const n of HIDDEN_TOOLS) if (n.startsWith('mcp__')) assert.ok(allow.has(n), n + ' is not in server.js\'s allow-list of the studio\'s own tools');
+  for (const [file, srv, tool] of [['mcp-ask-user.js', '_ccs_ask_user', 'ask_user'], ['mcp-notify.js', '_ccs_notify', 'notify_user'],
+    ['mcp-set-ui-state.js', '_ccs_set_ui_state', 'set_ui_state'], ['mcp-user-interrupt.js', '_ccs_user_interrupt', 'check_user_messages']]) {
+    const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.ok(src.includes(`name: '${srv}'`) && src.includes(`name: '${tool}'`), `${file} no longer registers ${tool} on ${srv}`);
+  }
+});
+test('no path compares a tool name against a bare hidden-tool literal any more — every one goes through isHiddenTool', () => {
+  const bare = /(?:name|n)\s*[!=]==\s*'(?:ask_user|notify_user|set_ui_state|check_user_messages)'/g;
+  assert.deepStrictEqual(server.match(bare) || [], [], 'a hand-written comparison is back in server.js');
+  const engine = fs.readFileSync(path.join(__dirname, '..', 'claude-interactive.js'), 'utf8');
+  assert.deepStrictEqual(engine.match(bare) || [], [], 'a hand-written comparison is back in claude-interactive.js');
+  assert.strictEqual((server.match(/toolInput\.isHiddenTool\(/g) || []).length, 5, 'the five streamed paths (Kanban API loop, runCliSingle, runSshSingle, bots, multi-agent)');
+  assert.ok(/isHiddenTool\(ev\.name\)/.test(engine) && /isHiddenTool\(block\.name\)/.test(engine), 'the engine neither shows the call nor answers it for a hidden tool');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

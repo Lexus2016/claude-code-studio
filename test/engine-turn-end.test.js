@@ -157,6 +157,13 @@ process.stdin.on('data', async d => {
     A([{ type: 'tool_use', id: 'toolu_X2', name: 'Bash', input: { command: 'env' } }], 'tool_use');
     R('toolu_X2', false, 'TOKEN=SECRET-TOKEN-engine-do-not-keep');
     A([{ type: 'text', text: 'done with answers' }], 'end_turn');
+  } else if (s === 'hidden') {
+    // the studio's own plumbing tool, under the name the CLI REALLY gives an MCP tool (mcp__<server>__<tool>; ours live on _ccs_ servers)
+    A([{ type: 'tool_use', id: 'toolu_H1', name: 'mcp___ccs_set_ui_state__set_ui_state', input: { state: 'working' } }], 'tool_use');
+    R('toolu_H1', false, 'ok');
+    A([{ type: 'tool_use', id: 'toolu_H2', name: 'Bash', input: { command: 'true' } }], 'tool_use');
+    R('toolu_H2', false, 'ok');
+    A([{ type: 'text', text: 'done hidden' }], 'end_turn');
   } else if (s === 'no-end-turn') {
     A([{ type: 'text', text: 'partial answer' }], null);     // the transcript never says the turn is over
   } else {
@@ -183,7 +190,7 @@ setInterval(() => {}, 1e6);
     return { r, frames, secs: (Date.now() - t0) / 1000 };
   }
 
-  const [silent, background, noEnd, plain, inter, answers] = await Promise.all(['silent-tool', 'background', 'no-end-turn', 'plain', 'interleaved', 'answers'].map(runScenario));
+  const [silent, background, noEnd, plain, inter, answers, hidden] = await Promise.all(['silent-tool', 'background', 'no-end-turn', 'plain', 'interleaved', 'answers', 'hidden'].map(runScenario));
   const texts = x => x.frames.filter(f => f.type === 'text').map(f => f.text).join('');
   const alive = x => x.frames.filter(f => f.type === 'engine_alive');
 
@@ -235,6 +242,13 @@ setInterval(() => {}, 1e6);
     [JSON.stringify(answers.frames).includes('SECRET-TOKEN-engine'), JSON.stringify(answers.r.toolEvents).includes('SECRET-TOKEN-engine')], [false, false]);
   check('a call whose answer never came has no verdict (NULL downstream, not "ok")',
     (inter.r.toolEvents || []).map(e => e.isError === undefined || typeof e.isError === 'boolean'), [true, true, true]);
+
+  // The studio's own helper tools are stored with the turn but never shown: no `tool` frame, no `tool_result` frame.
+  console.log('\n6. the studio\'s own helper tools (hidden by the name the CLI really sends)');
+  check('both calls are events the server will store (a reload hides the helper by name)',
+    (hidden.r.toolEvents || []).map(e => e.name), ['mcp___ccs_set_ui_state__set_ui_state', 'Bash']);
+  check('only the call the user asked for is on the wire, and only its answer',
+    [hidden.frames.filter(f => f.type === 'tool').map(f => f.tool), hidden.frames.filter(f => f.type === 'tool_result').map(f => f.id)], [['Bash'], ['toolu_H2']]);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

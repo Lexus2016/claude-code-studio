@@ -684,7 +684,15 @@ test('handleWsMsg tool_result: a frame for nothing this page recorded is dropped
 test('the page records the CLI id of every call the timeline draws, and reload skips the tools it never showed', () => {
   const page = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../public/index.html'), 'utf8');
   assert.strictEqual((page.match(/\.push\(\{ useId: d\.id \|\| null, tool: d\.tool \|\| 'tool'/g) || []).length, 2, 'the visible-timeline push and the background push carry useId (the agent panel has no head to count in)');
-  assert.ok(page.includes("if (_HIDDEN_TOOLS.has(tn)) continue;"), 'a hidden tool is not a call of the timeline on reload');
-  assert.ok(/const _HIDDEN_TOOLS = new Set\(\['ask_user', 'notify_user', 'set_ui_state', 'check_user_messages'\]\)/.test(page));
+  assert.ok(page.includes('const _hid = _HIDDEN_TOOLS.has(tn);') && page.includes('if (_hid) continue;'), 'a hidden tool is not a call of the timeline on reload');
+  // The counters bar keeps counting a hidden row from BEFORE 9.0 (no offset: the live panel showed it then, so the old chat must render
+  // as it did) and stops counting one written since (it has an offset, and its call was never shown). Order matters: the skip sits
+  // BEFORE the count, and only for a row that carries an offset.
+  const skip = page.indexOf('if (_hid && Number.isSafeInteger(raw[j].text_at)) continue;'), count = page.indexOf('tc[tn] = (tc[tn] || 0) + 1;', skip);
+  assert.ok(skip > 0 && count > skip, 'the bar must skip a hidden row that carries an offset BEFORE it counts the row');
+  assert.ok(page.indexOf('if (_hid) continue;', count) > count, 'and a hidden row never enters the timeline, offset or not');
+  // the page lists BOTH spellings: the CLI names an MCP tool `mcp__<server>__<tool>` and ours live on `_ccs_*` servers
+  for (const n of ['ask_user', 'notify_user', 'set_ui_state', 'check_user_messages', 'mcp___ccs_ask_user__ask_user', 'mcp___ccs_notify__notify_user',
+    'mcp___ccs_set_ui_state__set_ui_state', 'mcp___ccs_user_interrupt__check_user_messages']) assert.ok(new RegExp("const _HIDDEN_TOOLS = new Set\\(\\[[^\\]]*'" + n + "'").test(page), n + ' is missing from the page\'s hidden list');
   assert.ok(page.includes("err: raw[j].tool_error === 1 ? true : raw[j].tool_error === 0 ? false : null"), 'reload reads tool_error: 1 / 0 / unknown');
 });

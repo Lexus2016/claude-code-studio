@@ -1711,7 +1711,7 @@ with a `tool_result` block in a `user` record (`{ tool_use_id, is_error, content
   when the call is announced and attaches the answer later: `noteToolCall()` remembers `id -> { row, shown }` for the
   turn, `saveToolResult()` is the ONE statement that writes an answer
   (`UPDATE … WHERE id=? AND session_id=? AND type='tool'` — an id from another chat or a text row changes nothing)
-  and the ONE place that builds the frame. A hidden tool (`ask_user` and friends) is stored but its answer is never
+  and the ONE place that builds the frame. A hidden tool (the studio's own helper tools, see "The studio's own helper tools" below) is stored but its answer is never
   sent, the same rule as its call.
 - **Wired on the single-agent paths only:** `runCliSingle`, `runSshSingle`, `startTask` (both loops) and the two
   consumers of the subscription engine. Multi-agent and bots stay NULL, like `text_at`. The engine's catch-up parse
@@ -1747,15 +1747,44 @@ instead of `✓`, and a failed row says `failed` and shows the line that says wh
   line, not the only one (`turn-timeline.test.mjs` asserts the entry, because a mutant that kept it was invisible at
   the DOM level).
 - **Reload reads `tool_error` from the lite load**, so the head's count needs no fetch; the reason is read lazily with the
-  input. **A hidden tool (`ask_user` and friends) is not a call of the timeline on reload** (`_HIDDEN_TOOLS`): the server
+  input. **A hidden tool (the studio's own helper tools) is not a call of the timeline on reload** (`_HIDDEN_TOOLS`): the server
   stores it but never showed it live, so reload drew a call — and would have counted its failure — that live never had.
-  The page's list is pinned to the server's two chat paths by `turn-timeline-api.test.js`. (The counters bar of an old
-  turn still counts it, as it always did.)
+  The page's list is pinned to the server's single list by `turn-timeline-api.test.js`. (The counters bar of an old
+  turn still counts a row from before 9.0, as it always did.)
 - **Parity is the gate.** A fourth scripted turn in `turn-timeline-api.test.js` has a failing Bash, a successful Edit, a
   failing HIDDEN tool and an unanswered Read, and asserts the group — its call names AND its error count — is the same
   built live from the frames and on reload from the rows (one failure: the Bash).
 - **Not built:** the legacy counters bar and the agent panel do not show errors (their turns carry no answers by
   design); a reload in the middle of a turn still shows no calls.
+
+### The studio's own helper tools (found after 9.0.0, `isHiddenTool`)
+
+The studio injects four MCP servers so the agent can ask a question (`ask_user`), notify (`notify_user`), switch the UI
+mode (`set_ui_state`) and poll for the user's clarifications (`check_user_messages`). A chat neither shows nor counts them:
+the question card, the mode chip and the queue already say what they do. **Released 9.0.0 did not hide them at all**, and no
+test could have said so.
+
+- **The CLI names an MCP tool `mcp__<server>__<tool>`, and our servers are called `_ccs_*`** — so the name that really arrives
+  is `mcp___ccs_set_ui_state__set_ui_state`, with THREE underscores after `mcp`. Every hidden-tool check compared against the bare
+  name (`ask_user`), which no run ever produces. Measured on this machine's own 1 307 transcripts: `mcp___ccs_user_interrupt__
+  check_user_messages` 35 times, `mcp___ccs_set_ui_state__set_ui_state` 10, a bare name never. The visible damage on a real turn:
+  an `Integrations: 1` in four of the six groups of a timeline, and a group made of nothing else.
+- **Why every test passed:** the fake `claude` of `turn-timeline-api.test.js` emitted `ask_user`, so the page's list, the server's
+  list and the fake all agreed with each other and with nothing real. **A fake is a model of the CLI, not the CLI.** One real turn
+  through the studio (haiku, API engine, a scratch app dir and project, ~30 s) shows it; so does one real subscription-engine turn
+  (7 tool frames before the fix, 3 of them the studio's own; 4 after).
+- **One list, one function.** `isHiddenTool(name)` and `HIDDEN_TOOLS` live in `tool-input.js`; the five streamed paths of
+  `server.js` (the Kanban API loop, `runCliSingle`, `runSshSingle`, bots, multi-agent) and the engine ask it, and the page's
+  `_HIDDEN_TOOLS` mirrors it. The list holds both spellings, because a path that strips the prefix would still send the bare one.
+  A third party's `mcp__foo__notify_user` is NOT ours and is not hidden. `tool-input.test.js` pins the list against the four
+  `mcp-*.js` files (the server name and the tool each registers) and against the allow-list `server.js` hands the CLI, so the three
+  cannot drift apart, and fails if a hand-written comparison against a bare name comes back.
+- **The engine neither shows the call nor answers it** (`claude-interactive.js`): the row is stored with its answer, so a reload hides
+  it by name, but no `tool` and no `tool_result` frame is sent. `engine-turn-end.test.js` drives a helper call through a real tmux pane.
+- **Old rows are not rewritten, and an old chat renders exactly as it did.** A row from before 9.0 has no offset; the live panel DID
+  show it then (the bare-name check never matched), so the counters bar keeps counting it. A row written by 9.0.0 or later carries an
+  offset and its call was never meant to be shown, so the bar skips it — pinned by source order in `turn-timeline.test.mjs`, because
+  `loadSess` is too large to run in a test and the real-data fingerprint is the behavioural gate.
 
 ### What a call changed (release 9.0.0, T4)
 

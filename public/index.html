@@ -10592,7 +10592,10 @@ function _msfStopTimer(el) {
   delete el._msfStart;
 }
 // Tools the server stores but never shows (server.js: the `shown` rule of every streamed path).
-const _HIDDEN_TOOLS = new Set(['ask_user', 'notify_user', 'set_ui_state', 'check_user_messages']);
+// The studio's own plumbing tools. The CLI names them `mcp___ccs_<server>__<tool>`, so the full names are the ones that
+// really arrive; the bare ones stay for a path that strips the prefix. Mirror of HIDDEN_TOOLS in tool-input.js (pinned).
+const _HIDDEN_TOOLS = new Set(['ask_user', 'notify_user', 'set_ui_state', 'check_user_messages',
+  'mcp___ccs_ask_user__ask_user', 'mcp___ccs_notify__notify_user', 'mcp___ccs_set_ui_state__set_ui_state', 'mcp___ccs_user_interrupt__check_user_messages']);
 // Map raw Claude tool names to user-friendly short labels
 const _toolLabels = {
   Bash:'Bash', View:'Read', Read:'Read', Glob:'Search', Grep:'Search',
@@ -15132,9 +15135,13 @@ async function loadSess(id) {
               if (raw[j].type === 'thinking') continue;
               if (raw[j].type !== 'tool' || raw[j].agent_id) break;
               const tn = raw[j].tool_name || 'tool';
+              // A hidden tool (ask_user and friends) is stored but its call was never shown live, so it is not a call of the timeline here
+              // either — and a row that carries an offset (written by 9.x, which never sent its frame) is not counted in the bar. A row
+              // WITHOUT one is from before 9.0, where the live panel did show it: it keeps counting, so an old chat renders as it did.
+              const _hid = _HIDDEN_TOOLS.has(tn);
+              if (_hid && Number.isSafeInteger(raw[j].text_at)) continue;
               tc[tn] = (tc[tn] || 0) + 1;
-              // A hidden tool (ask_user and friends) is stored but its call was never shown live, so it is not a call of the timeline here either.
-              if (_HIDDEN_TOOLS.has(tn)) continue;
+              if (_hid) continue;
               calls.push({ id: raw[j].id, tool: tn, at: Number.isSafeInteger(raw[j].text_at) ? raw[j].text_at : null, g: 1,
                 err: raw[j].tool_error === 1 ? true : raw[j].tool_error === 0 ? false : null });
             }

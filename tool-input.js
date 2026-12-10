@@ -212,4 +212,20 @@ function toolResultFrame(sum, extra) {
   return { type: 'tool_result', id: sum.id, isError: !!sum.isError, brief: sum.isError ? String(sum.brief || '') : '', ...extra };
 }
 
-module.exports = { toolRowContent, toolFrameInput, textOffset, toolResultText, toolResultBrief, toolResultSummary, toolResultsOf, toolResultFrame, cleanToolUseId, TOOL_BRIEF_CAP, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS };
+// The studio's own plumbing tools: the MCP servers it injects so the agent can ask a question, notify, switch
+// the UI mode and poll for the user's clarifications. The user did not ask for them and the chat has other
+// ways to show what they do (the question card, the mode chip), so a chat neither shows nor counts them.
+// The CLI names an MCP tool `mcp__<server>__<tool>`, and ours live on `_ccs_*` servers — so the names that
+// really arrive are `mcp___ccs_set_ui_state__set_ui_state` and friends (three underscores). Every hidden-tool
+// check in 9.0.0 compared against the BARE names, never matched, and every tool-using turn showed
+// "Integrations: N" for the studio's own calls: found by running a real turn, which a fake `claude` that
+// emitted bare names could not show. Bare names stay because a path that strips the prefix would still send
+// them; a THIRD-PARTY tool that merely ends in the same word (`mcp__foo__notify_user`) is not ours.
+const HIDDEN_TOOLS = new Set([
+  'ask_user', 'notify_user', 'set_ui_state', 'check_user_messages',
+  'mcp___ccs_ask_user__ask_user', 'mcp___ccs_notify__notify_user',
+  'mcp___ccs_set_ui_state__set_ui_state', 'mcp___ccs_user_interrupt__check_user_messages',
+]);
+function isHiddenTool(name) { return typeof name === 'string' && HIDDEN_TOOLS.has(name); }
+
+module.exports = { isHiddenTool, HIDDEN_TOOLS, toolRowContent, toolFrameInput, textOffset, toolResultText, toolResultBrief, toolResultSummary, toolResultsOf, toolResultFrame, cleanToolUseId, TOOL_BRIEF_CAP, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS };
