@@ -693,6 +693,105 @@ console.log('\na failed commit stops the merge and the removal:');
     WM.pruneOrphanWorktrees({ appDir: tmpDir('orph-empty'), isReferenced: () => false }), { removed: [], kept: [] });
 }
 
+// ── A dependent task starts on the code its dependency produced (9.0.0 plan, pack A item 2) ──
+// A task's worktree is cut when its CARD is created. A task that depends on another is created
+// before that one runs and merges, so when the dependency gate finally lets it start, the code it
+// depends on is on the default branch but not in the tree the agent stands in.
+console.log('\nsyncWorktreeToDefault():');
+{
+  function scene(name) {
+    const proj = tmpDir('sync-' + name);
+    fs.writeFileSync(path.join(proj, 'a.txt'), 'base\n');
+    const def = WM.ensureGitInitialized(proj);
+    initTestIdentity(proj);
+    const wt = path.join(tmpDir('sync-wt-' + name), 'task-t2');
+    const branch = 'ccs/task-t2';
+    WM.ensureWorktree({ projectDir: proj, worktreeDir: wt, branch });
+    const advance = (file) => {           // what the dependency's auto-merge does to the default branch
+      fs.writeFileSync(path.join(proj, file), file + '\n');
+      git(['add', '-A'], proj); git(['commit', '-m', 'dependency ' + file], proj);
+    };
+    return { proj, def, wt, branch, advance, head: d => git(['rev-parse', 'HEAD'], d), args: () => ({ worktreeDir: wt, projectDir: proj, defaultBranch: def, branch }) };
+  }
+
+  const a = scene('ff');
+  a.advance('dep.txt');
+  check('before: the dependent worktree does NOT have the dependency\'s file', fs.existsSync(path.join(a.wt, 'dep.txt')), false);
+  const r1 = WM.syncWorktreeToDefault(a.args());
+  check('a clean worktree with no commits of its own is fast-forwarded, and says how far', [r1.synced, r1.reason, r1.behind], [true, 'fast-forwarded', 1]);
+  check('after: it has the file, and sits exactly on the default branch\'s tip', [fs.existsSync(path.join(a.wt, 'dep.txt')), a.head(a.wt) === a.head(a.proj)], [true, true]);
+  check('it stays on its own branch (a fast-forward, not a checkout)', git(['branch', '--show-current'], a.wt), a.branch);
+  check('a second call has nothing to do', WM.syncWorktreeToDefault(a.args()).reason, 'up-to-date');
+  a.advance('dep2.txt'); a.advance('dep3.txt');
+  check('several commits behind are all picked up', [WM.syncWorktreeToDefault(a.args()).behind, fs.existsSync(path.join(a.wt, 'dep3.txt'))], [2, true]);
+
+  const dirty = scene('dirty');
+  fs.writeFileSync(path.join(dirty.wt, 'wip.txt'), 'work in progress\n');
+  dirty.advance('dep.txt');
+  const before = dirty.head(dirty.wt);
+  check('uncommitted work in the tree is never touched', [WM.syncWorktreeToDefault(dirty.args()).reason, dirty.head(dirty.wt) === before, fs.readFileSync(path.join(dirty.wt, 'wip.txt'), 'utf8')], ['dirty', true, 'work in progress\n']);
+
+  const own = scene('own');
+  initTestIdentity(own.wt);
+  fs.writeFileSync(path.join(own.wt, 'mine.txt'), 'mine\n'); git(['add', '-A'], own.wt); git(['commit', '-m', 'task work'], own.wt);
+  own.advance('dep.txt');
+  const ownHead = own.head(own.wt);
+  check('a task that already committed is left alone (the later merge reconciles it)', [WM.syncWorktreeToDefault(own.args()).reason, own.head(own.wt) === ownHead, fs.existsSync(path.join(own.wt, 'dep.txt'))], ['has-own-commits', true, false]);
+
+  const strayed = scene('wrong');
+  git(['checkout', '-b', 'something-else'], strayed.wt);
+  strayed.advance('dep.txt');
+  check('a tree on some other branch is left alone', WM.syncWorktreeToDefault(strayed.args()).reason, 'wrong-branch');
+
+  const root = scene('root');
+  check('a task that owns no tree (workdir is the project root) is never synced', WM.syncWorktreeToDefault({ ...root.args(), worktreeDir: root.proj }).reason, 'no-worktree');
+  check('a missing directory is "no worktree", not an error', WM.syncWorktreeToDefault({ ...root.args(), worktreeDir: path.join(root.proj, 'nope') }).reason, 'no-worktree');
+  check('incomplete input is refused, not guessed at', [WM.syncWorktreeToDefault({}).reason, WM.syncWorktreeToDefault({ ...root.args(), branch: '' }).reason], ['incomplete', 'incomplete']);
+  let threw = false, bad = null;
+  try { bad = WM.syncWorktreeToDefault({ ...root.args(), defaultBranch: 'no-such-branch' }); } catch { threw = true; }
+  check('a git failure is reported, never thrown (the old behaviour, not a failed task)', [threw, bad && bad.synced, bad && bad.reason], [false, false, 'error']);
+}
+
+console.log('\nsyncDependentWorktree() — the server side:');
+{
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = server.indexOf('function syncDependentWorktree(task) {');
+  check('the server helper exists', at >= 0, true);
+  const body = at >= 0 ? server.slice(at, server.indexOf('\n}\n', at) + 3) : '';
+  const vm = require('vm');
+  function load(wm) {
+    const logs = [];
+    const ctx = { WM: wm, log: { info: (m, d) => logs.push(['info', m, d]), warn: (m, d) => logs.push(['warn', m, d]) } };
+    vm.createContext(ctx); vm.runInContext(body + '\nthis.f = syncDependentWorktree;', ctx);
+    return { f: ctx.f, logs };
+  }
+  const base = { id: 't2', git_root: '/p', workdir: '/w', git_branch: 'ccs/task-t2', depends_on: '["t1"]' };
+  let calls = [];
+  const wm = { getDefaultBranch: () => 'main', syncWorktreeToDefault: (a) => { calls.push(a); return { synced: true, reason: 'fast-forwarded', behind: 2 }; } };
+  const h = load(wm);
+  check('a dependent task is synced against the default branch of its project', [h.f(base).synced, JSON.parse(JSON.stringify(calls[0]))], [true, { worktreeDir: '/w', projectDir: '/p', defaultBranch: 'main', branch: 'ccs/task-t2' }]);
+  check('…and the catch-up is logged', h.logs.map(l => [l[0], l[1], l[2].commits]), [['info', 'dependent task worktree brought up to date', 2]]);
+  calls = [];
+  check('no dependencies → nothing to do', [h.f({ ...base, depends_on: null }), h.f({ ...base, depends_on: '[]' }), calls.length], [null, null, 0]);
+  check('a chain member shares one tree with its predecessors → never synced', [h.f({ ...base, chain_id: 'c1' }), calls.length], [null, 0]);
+  check('a task with no worktree of its own is skipped', [h.f({ ...base, git_root: null }), h.f({ ...base, workdir: null }), h.f({ ...base, git_branch: null }), calls.length], [null, null, null, 0]);
+  check('unparseable depends_on is skipped, not thrown on', [h.f({ ...base, depends_on: '{oops' }), calls.length], [null, 0]);
+  const boom = load({ getDefaultBranch: () => { throw new Error('no repo'); }, syncWorktreeToDefault: () => ({}) });
+  check('a throwing manager is a warning and a null, never a failed task', [boom.f(base), boom.logs.map(l => l[0])], [null, ['warn']]);
+  const err = load({ getDefaultBranch: () => 'main', syncWorktreeToDefault: () => ({ synced: false, reason: 'error', error: 'index.lock' }) });
+  check('a reported git failure is a warning too', [err.f(base).reason, err.logs.map(l => l[0])], ['error', ['warn']]);
+  const quiet = load({ getDefaultBranch: () => 'main', syncWorktreeToDefault: () => ({ synced: false, reason: 'dirty' }) });
+  quiet.f(base);
+  check('"nothing to do" reasons are silent', quiet.logs.length, 0);
+
+  const iStart = server.indexOf('stmts.setTaskInProgress.run(task.id);\n    })();');
+  const iSync = server.indexOf('syncDependentWorktree(task);', iStart);
+  const iPrompt = server.indexOf('// Build prompt', iStart);
+  check('startTask syncs after the task is marked running and BEFORE the prompt (and so the agent) looks at the tree',
+    [iStart > 0, iSync > iStart, iSync < iPrompt], [true, true, true]);
+  check('and it is called exactly once', (server.match(/syncDependentWorktree\(task\);/g) || []).length, 1);
+}
+
 // ── A git that never returns must not stop the studio (9.0.0 plan, pack A item 4) ─────────
 // Every call is a SYNCHRONOUS child process, so a hung git froze every chat and socket until
 // the process was restarted. `_git` now has a time budget, and a timeout reads as "could not
