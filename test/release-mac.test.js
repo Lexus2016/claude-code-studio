@@ -149,5 +149,54 @@ check('the dmg is detached before a failed check exits (die() skips a finally)',
   assert.ok(!/die\(/.test(t), 'die() inside the try would leave the image mounted');
 });
 
+// ── the wait for the GitHub Release ──────────────────────────────────────────
+// release.yml creates the release only after its `verify` job (the whole test suite) passed: 5–6 minutes
+// for 9.0.0. The wait here used to give up after 3, so the first `release:mac` of 9.0.0 died in preflight.
+console.log('\nwaiting for the GitHub Release:');
+// A clock that is only a counter: sleeping advances it, nothing really waits.
+function waitRun(answers, opts) {
+  const calls = { checks: 0, slept: [], waits: 0 };
+  const res = R.waitForRelease(
+    () => { const a = answers[Math.min(calls.checks, answers.length - 1)]; calls.checks++; return a; },
+    (ms) => calls.slept.push(ms),
+    { ...opts, onWait: () => calls.waits++ });
+  return { res, calls };
+}
+check('a release that is already there: one look, no sleep, no "waiting" message', () => {
+  const { res, calls } = waitRun([{ ok: true, value: 'x' }]);
+  assert.deepStrictEqual([res.ok, res.waitedMs, calls.checks, calls.slept.length, calls.waits], [true, 0, 1, 0, 0]);
+  assert.strictEqual(res.value, 'x');
+});
+check('one that appears after 6 minutes (what 9.0.0 needed) is found', () => {
+  const answers = Array.from({ length: 36 }, () => ({ ok: false })).concat([{ ok: true, value: 'v' }]);   // 36 misses × 10 s = 6 min
+  const { res, calls } = waitRun(answers);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.waitedMs, 6 * 60 * 1000, 'must have waited the six minutes');
+  assert.strictEqual(calls.waits, 1, 'the "waiting" line is printed once, not per poll');
+});
+check('the default budget is 15 minutes, polled every 10 s — the old 36 × 5 s = 3 minutes is gone', () => {
+  const { res, calls } = waitRun([{ ok: false }]);
+  assert.deepStrictEqual([res.ok, res.fatal, res.waitedMs], [false, false, 15 * 60 * 1000]);
+  assert.ok(calls.slept.every((ms) => ms === 10000));
+  assert.strictEqual(calls.checks, 91, 'one look at the start, one after every sleep, one at the end');
+  assert.ok(15 * 60 * 1000 > 6 * 60 * 1000 * 2, 'at least twice the 9.0.0 delay');
+});
+check('a failure that is NOT "no such release yet" ends the wait at once (gh logged out, no network)', () => {
+  const { res, calls } = waitRun([{ ok: false, fatal: true, out: 'gh: To get started with GitHub CLI, please run: gh auth login' }]);
+  assert.deepStrictEqual([res.ok, res.fatal, calls.checks, calls.slept.length], [false, true, 1, 0]);
+  assert.ok(/gh auth login/.test(res.last.out));
+});
+check('the budget and the interval are overridable (a test must never really sleep)', () => {
+  const { res, calls } = waitRun([{ ok: false }], { maxWaitMs: 30000, intervalMs: 10000 });
+  assert.deepStrictEqual([res.waitedMs, calls.slept.length], [30000, 3]);
+});
+check('preflight uses it, tells "not found" from any other gh failure, and no hand-rolled poll is left', () => {
+  const pf = fnBody('preflight');
+  assert.ok(/waitForRelease\(/.test(pf), 'preflight does not call waitForRelease');
+  assert.ok(/fatal: !\/not found\/i\.test\(v\.out\)/.test(pf), 'a non-"not found" failure is not told apart');
+  assert.ok(!/i >= 36|for \(let i = 0; ; i\+\+\)/.test(pf), 'the old fixed-count poll is back');
+  assert.ok(/15 minutes/.test(pf), 'the message no longer states the limit');
+});
+
 console.log(`\nrelease-mac: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

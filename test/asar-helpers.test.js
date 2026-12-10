@@ -119,5 +119,29 @@ check('every local require() of a spawned helper is unpacked as well', () => {
   assert.deepStrictEqual(missing, [], `required but left inside app.asar: ${missing.join(', ')}`);
 });
 
+// ── 4. what the bundle leaves out ────────────────────────────────────────────
+// test/ is ~2 MB of a ~45 MB app and nothing at runtime reads it. The exclusion is only safe while that
+// stays true, so the two halves are pinned together.
+const FILES = (YML.match(/\nfiles:\n((?:\s*(?:#.*|-.*)\n)+)/) || [, ''])[1]
+  .split('\n').map(l => l.trim()).filter(l => l.startsWith('- '))
+  .map(l => l.slice(2).replace(/^"|"$/g, ''));
+check('the bundle excludes the test suite', () => assert.ok(FILES.includes('!test/**'), '!test/** missing from files:'));
+check('...and keeps what is documented as user-facing: scripts/ (api-token.js) and the runtime itself', () => {
+  assert.ok(!FILES.includes('!scripts/**'), 'scripts/api-token.js is named in user-facing text');
+  assert.ok(FILES.includes('**/*'));
+});
+check('no file that ships requires or opens anything under test/', () => {
+  const shipped = [
+    ...fs.readdirSync(ROOT).filter(f => f.endsWith('.js')),
+    ...['electron', 'hooks'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).filter(f => f.endsWith('.js')).map(f => `${d}/${f}`)),
+  ];
+  const hits = [];
+  for (const rel of shipped) {
+    const code = fs.readFileSync(path.join(ROOT, rel), 'utf8').split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    if (/require\(['"`]\.{1,2}\/test\b|(?:join|resolve)\([^)]*['"`]test['"`]|['"`]\.{0,2}\/?test\/[\w.-]+['"`]/.test(code)) hits.push(rel);
+  }
+  assert.deepStrictEqual(hits, [], `a shipped file reads test/: ${hits.join(', ')}`);
+});
+
 console.log(`\nasar-helpers: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
