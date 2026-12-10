@@ -48,7 +48,17 @@ failed six checks on CI that passed on a 3.8 laptop), and **a report's `✔` is 
 
 **T — in progress.** T1 (the one door for a tool call, 32 KB for Edit/MultiEdit/Write) is merged
 (#173). **T2a** (`messages.text_at`: each tool row remembers where in the turn's text it happened,
-on every single-text path) is merged (#174); T2b reads it back and builds the timeline.
+on every single-text path) is merged (#174). **T2b** draws it: a turn with calls is paragraphs with a
+collapsed group between them (`Commands: 3 · Edits: 1`, a ✓ when it finished, the rows on a click), live
+and after a reload, from the SAME pure `turnSegments()`. The live bubble is reconciled, not rebuilt — a
+group the user opened stays open and a finished paragraph is not re-rendered at every tick. Coming back to
+a tab mid-turn (a catch-up replaces the text) carries the offsets over by their position among the
+non-blank characters (`_rebaseTimeline`); only a server text that is not an extension of ours falls back to
+"all the text, then the calls". A chat from before 9.0, a mixed turn and an agent turn keep the counters
+bar they had. Expanding a stored group reads its rows through the new bounded endpoint
+`GET /api/sessions/:id/tool-inputs`. **Found only in the browser, not by any unit test:** the first version
+degraded the timeline after a tab switch — which is what the rebase and its wiring pin are for. T3 (the
+`tool_result` frame) and T4 (diff cards) follow.
 
 **U — done (#175).** U1 (autoscroll follows the gesture), U2 (digits and Enter on question cards) and
 U3 (`.pre-header` not selectable). **U4 (three CSS variables) is not built, on purpose:**
@@ -61,7 +71,7 @@ take "the last one" as the answer exist (Telegram), so T2 stores text offsets on
 additive nullable column instead of splitting the text row.
 
 **Q — added 2026-12-10 from the owner's screenshots of another agent UI.** A queued message gets a
-**⚡ Now** button that promotes it to a clarification of the running turn (`queue_send_now`, one server
+**⚡ Now** button (#176) that promotes it to a clarification of the running turn (`queue_send_now`, one server
 step; a remote chat refuses without losing the message). Read against our code first: the studio already
 had a persistent queue, edit, delete, a Clarify/Queue mode switch, an elapsed counter, a thinking chip and
 a scroll-to-bottom button, so those are not repeated. **Taken into T2b/T3's design:** a group of calls
@@ -105,11 +115,36 @@ shiki, KaTeX, mermaid, tanstack-virtual, word-fade, scripted `::orca-visual`, a 
 subagent panels, dictation, and Orca's tiling/split panes (L for a single-file SPA; terminals
 already split through the tmux compositor).
 
+## How a PR is scored (the "10/10" the owner asked for, made checkable)
+
+Ten criteria, one point each, written in the PR body with the evidence for every line. **A PR below 10 gets
+its gaps worked off and is scored again** — it is not merged on 9/10, and a gap that cannot be closed is
+named in the PR, not hidden.
+
+1. **It does what the item says**, checked against `main` first — a report's `✔` is not a measurement.
+2. **A test that fails without the change**, mutation-checked; every surviving mutant is fixed or shown to
+   be equivalent. A test that passes first time is suspect until a mutant has been killed.
+3. **A real-process test** for anything that crosses a boundary (fake `claude` → server → socket → SQLite → page).
+4. **A real-browser check** for anything the user sees — including Stop, an error, a tab switch and a reload.
+5. **A real-data gate** for a persistence or rendering change: a sanitised snapshot of a real `chats.db`,
+   old chats render byte-identical to `main` (or the difference is explained).
+6. **Old data and old clients keep working** — NULL rows, 500-character cut rows, mixed turns; each reader has
+   a fallback and a test row for it.
+7. **Untrusted text stays text** (tool names, briefs, model output are never markup); a new endpoint is
+   authenticated, bounded and scoped.
+8. **No new moving parts** — no dependency, no build step; where one fact has many writers, one door, pinned.
+9. **`CLAUDE.md` and this plan are updated in the same PR**, the new test is in the `npm test` chain and the
+   counts are right.
+10. **CI is green on Node 20 and 24**, and what is NOT done is stated.
+
 ## Release gates
 
 1. Items above merged to `main` with CI green on Node 20 and 24; no item without its own evidence.
 2. Upgrade rehearsal, the v7.1.1 pattern: an old `chats.db` + old `config.json` (a real user's
-   `userData`) against the new code; old chats render unchanged and new tool inputs store.
+   `userData`) against the new code; old chats render unchanged and new tool inputs store. **The
+   `chats.db` half is done for T1, T2a and T2b** on a sanitised snapshot of the real database (11 261
+   messages; the longest chat is 787 rows): the three heaviest chats render byte-identical to `main`. The
+   `config.json` half is still to do once, against the release candidate.
 3. `CHANGELOG.md` 9.0.0 section and the `> **v9.0.0** —` line in all three READMEs, committed
    first — `scripts/release.js` refuses a dirty tree. The notes state what is *not* breaking.
 4. **Explicit go from the owner**, then `npm run release 9.0.0` (bump, tag, push → GitHub Release;
