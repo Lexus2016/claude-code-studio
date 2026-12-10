@@ -378,6 +378,40 @@ function pruneOrphanWorktrees({ appDir, isReferenced, minAgeMs = 60 * 60 * 1000,
  * from git state here. Callers overlay 'purple' from a stored conflict flag
  * set by mergeBranch() below, cleared on the next successful merge attempt.
  */
+/** Bring a task's worktree up to date with the default branch — but only when the task has
+ *  done nothing of its own yet.
+ *
+ *  A task's worktree is cut when its CARD is created, from the project root's HEAD at that
+ *  moment. A task that depends on another is created BEFORE that other task runs and merges, so
+ *  when it finally starts it is looking at the code as it was then: the dependency's work is on
+ *  the default branch but not in the tree the agent is standing in, and the later merge is a
+ *  needless divergence. The dependency gate released it because the other card is `done`; this
+ *  makes that mean what it says for the code.
+ *
+ *  Fast-forward only, and only when it cannot cost anything: the tree is on the task's own
+ *  branch, is clean, and the branch holds no commit of its own. Anything else (a retry that
+ *  already committed, a dirty tree, a stray checkout) is left exactly as it is — the safe
+ *  direction, because the alternative is a merge into work in progress. Never throws: a failure
+ *  here is the old behaviour, not a failed task.
+ *  Returns { synced, reason, behind? } where reason is why nothing moved. */
+function syncWorktreeToDefault({ worktreeDir, projectDir, defaultBranch, branch }) {
+  try {
+    if (!worktreeDir || !projectDir || !defaultBranch || !branch) return { synced: false, reason: 'incomplete' };
+    if (!fs.existsSync(worktreeDir) || _realNative(worktreeDir) === _realNative(projectDir)) return { synced: false, reason: 'no-worktree' };
+    if (_git(['branch', '--show-current'], worktreeDir) !== branch) return { synced: false, reason: 'wrong-branch' };
+    if (_git(['status', '--porcelain'], worktreeDir).length > 0) return { synced: false, reason: 'dirty' };
+    const ahead = _git(['rev-list', '--count', `${defaultBranch}..${branch}`], projectDir);
+    const behind = _git(['rev-list', '--count', `${branch}..${defaultBranch}`], projectDir);
+    if (!/^\d+$/.test(ahead) || !/^\d+$/.test(behind)) return { synced: false, reason: 'error', error: 'unreadable commit counts' };
+    if (Number(ahead) > 0) return { synced: false, reason: 'has-own-commits' };
+    if (Number(behind) === 0) return { synced: false, reason: 'up-to-date' };
+    _git(['merge', '--ff-only', defaultBranch], worktreeDir);
+    return { synced: true, reason: 'fast-forwarded', behind: Number(behind) };
+  } catch (e) {
+    return { synced: false, reason: 'error', error: String(e && e.message || e).slice(0, 300) };
+  }
+}
+
 function getStatus({ worktreeDir, defaultBranch }) {
   const branch = _git(['branch', '--show-current'], worktreeDir);
   if (!branch || branch === defaultBranch) return { state: 'green', branch: branch || defaultBranch, dirty: false };
@@ -435,5 +469,5 @@ module.exports = {
   hasGitRepo, ensureGitInitialized, getDefaultBranch,
   branchNameFor, worktreePath,
   ensureWorktree, removeWorktree, hasUnmergedWork, pruneOrphanWorktrees,
-  getStatus, commitAll, mergeBranch,
+  getStatus, commitAll, mergeBranch, syncWorktreeToDefault,
 };

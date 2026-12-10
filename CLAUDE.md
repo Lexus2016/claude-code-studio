@@ -1289,6 +1289,22 @@ terminal pane.
   starts, which is why this was not built around a process group. Not covered: the two bare
   `git init` calls in `server.js` project creation (local, no hooks) — the Telegram `git
   diff`/`git log` calls already carry their own 5 s timeout.
+- **A dependent task starts on the code its dependency produced (`syncWorktreeToDefault`).**
+  A task's worktree is cut when its CARD is created, from the project root's HEAD at that
+  moment. A task that depends on another is created BEFORE that one runs and merges, so when
+  the gate finally releases it the dependency's work is on the default branch but not in the
+  tree the agent stands in. `startTask` now fast-forwards the tree first — after the task is
+  marked running, before the prompt is built — through `syncDependentWorktree()`. Three
+  guards, each pinned: **only a task with `depends_on`** (a plain task keeps the base it was
+  cut on; moving that too is a behaviour change nobody asked for); **only when it cannot cost
+  anything** — the tree is on the task's own branch, is clean, and the branch holds no commit
+  of its own, otherwise it is left exactly as it is (a retry that already committed is
+  reconciled by the later merge; a merge INTO work in progress is the thing to avoid);
+  **never a chain member** — members share one tree and one session, so the previous task's
+  work is already in it. Fast-forward only, so the worst case is "nothing moved". It never
+  throws: a failure is a log warning and the old behaviour, not a failed task. If the
+  dependency did NOT merge into the default branch (a conflict flagged it `purple`), there is
+  nothing to catch up to — that is a different problem and this does not hide it.
 
 ### A remote run must always end (issue #67)
 
