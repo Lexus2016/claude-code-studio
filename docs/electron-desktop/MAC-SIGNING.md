@@ -88,7 +88,7 @@ A release is two commands:
 ```bash
 npm run release patch     # tag + push → release.yml creates the GitHub Release,
                           #   release-desktop.yml builds Windows/Linux
-npm run release:mac       # on this Mac: build, verify, upload, bump the cask
+npm run release:mac       # on this Mac: build, verify, upload
 ```
 
 `scripts/release-mac.js`, in this order (pinned by `test/release-mac.test.js`):
@@ -110,9 +110,10 @@ npm run release:mac       # on this Mac: build, verify, upload, bump the cask
 4. **Upload** with `gh release upload`: the dmg, the zip, both blockmaps and
    `latest-mac.yml`. Mac assets already on the release are refused unless `--force`. If
    the upload stops part-way, it says which files are on the release and which are not.
-5. **Bump the Homebrew cask** (transitional, below) — with the dmg's sha256 only after
-   it matches the `digest` GitHub reports for the uploaded asset. If only this step
-   fails, `npm run release:mac -- --cask-only` redoes it.
+
+There is no step 5: the script ends with the upload, so nothing after it can fail a release
+that is already public (`release-mac.test.js` pins that). Until 9.0.0 a fifth step bumped the
+Homebrew cask — see the next-but-one section.
 
 ## In-app updates
 
@@ -150,40 +151,37 @@ The first release carrying this updater reaches existing installs one last time
 through their built-in `brew upgrade`: an unsigned app cannot be updated by Squirrel,
 and the code in those versions only knows brew.
 
-## Homebrew cask — transitional, retire after ~2026-10-28
+## Homebrew cask — retired with 9.0.0
 
-The tap cask (`Lexus2016/homebrew-claude-code-studio`, `Casks/claude-code-studio.rb`)
-exists now only so installs from before the signed release can reach it: their update
-button runs `brew upgrade --cask claude-code-studio`. Once they are on the new version
-the app updates itself and brew plays no part.
+The tap cask (`Lexus2016/homebrew-claude-code-studio`, `Casks/claude-code-studio.rb`) existed
+only so installs from before the signed release could reach it: their update button ran
+`brew upgrade --cask claude-code-studio`, and an unsigned app cannot be updated by Squirrel.
+Every signed release since 8.0 updates itself, so brew plays no part in a current install.
 
-- **One checksum line**, `sha256 "<hex>"`, plus `depends_on arch: :arm64`.
-  `release-mac.js` (`rewriteCask`) rewrites `version` and that line and **refuses** a
-  cask in any other shape: a regex that matches nothing leaves the old checksum in
-  place, and a cask with the new version and the old checksum fails every
-  `brew install`.
-- **`auto_updates false` stays for the transition.** With `true`, a plain `brew upgrade`
-  skips the cask, and some of the installs this cask exists for update exactly that
-  way. (An explicitly named `brew upgrade --cask claude-code-studio`, which is what the
-  old in-app button runs, upgrades it either way: `cask/upgrade.rb` treats a named cask
-  as greedy.) The cost is that a plain `brew upgrade` may reinstall a version the app
-  already installed itself: redundant, not harmful.
-- **`xattr -cr` stays** while the cask can still point at the last unsigned release.
-  It does no harm to a signed app: quarantine is an extended attribute, not part of
-  the signature.
+**What changed in this repository (9.0.0):** `scripts/release-mac.js` no longer has the cask
+step, `--cask-only`, `rewriteCask` or `assetDigest` (the checksum comparison that only the cask
+used); `homebrew-tap/README.md` is gone; the notes in `electron-builder.yml` no longer name the
+cask. `release-mac.test.js` pins that the step does not come back, and that the upload is the
+last thing the release path does.
 
-**Retiring it** (about a month after the first signed release):
+**What is NOT done by that and is a step on the tap repository** (a push to another repo, so it
+is done by hand, once): the cask there still serves **8.1.0**, the last version brew was ever
+bumped to. It is a signed build that carries the in-app update feed (the 8.1.0 release has
+`latest-mac.yml` and the arm64 zip). A user who runs `brew upgrade --cask claude-code-studio`
+therefore lands on 8.1.0 and the app updates itself to the current version from there. To close the channel add this line to `Casks/claude-code-studio.rb` in the tap:
 
-1. In the tap, add `disable! date: "<today>", because: "is distributed as a signed .dmg that updates itself"`
-   to the cask. brew then prints that reason instead of a missing-tap error.
-2. Remove `bumpCask()` and `--cask-only` from `scripts/release-mac.js` (and their checks
-   in `test/release-mac.test.js`), and `homebrew-tap/README.md` from this repo. The
-   `HOMEBREW_TAP_TOKEN` repo secret is already unused and can be deleted.
+```ruby
+  disable! date: "2026-12-10", because: "is distributed as a signed .dmg that updates itself"
+```
+
+brew then prints that reason instead of a missing-tap error. Until it is added, nothing breaks
+— the cask just stops moving. The `HOMEBREW_TAP_TOKEN` repo secret has been unused since the
+cask bump moved to this Mac and can be deleted.
 
 ## Intel users already installed
 
 An Intel Mac on the last x64 version keeps working, but it will see newer versions in
 the cask. `brew upgrade` then stops with brew's own "depends on hardware architecture"
 error, which the in-app update log shows. That version cannot be told anything
-in-app: only a build that ships to Intel could carry such a notice. Once the cask is
-disabled, it stops seeing new versions at all.
+in-app: only a build that ships to Intel could carry such a notice. The cask no longer moves,
+so it sees no newer version; once it is disabled it stops answering at all.
