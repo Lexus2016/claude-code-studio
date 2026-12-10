@@ -80,12 +80,26 @@ side was trimmed, and treats a Write as "N lines written" — never as `+1001 �
 summary and its card says `Not applied`. One row builder is shared with the merge review (R). Found while
 checking in a browser, not by a test: the card for a FAILED Edit looked exactly like one that worked.
 
-**R — review before merge: done** (this PR). The session bar's git chip gets **Review changes**: the branch's diff
+**R — review before merge: done** (#181). The session bar's git chip gets **Review changes**: the branch's diff
 against the default branch (the same row builder as the T4 cards) and a conflict check by `git merge-tree`, before Merge is
 pressed. A cap is announced; "could not check" (git older than 2.38, an error) is shown as such and never as "no
 conflicts"; the prediction is checked against the real merge in a test on real repositories. **Moved to 9.x, as decided:**
 "resolve with the agent" (a new execution path in its own worktree) and the same review on the Kanban board (a separate
 page; the single-file rule forbids sharing the code).
+
+**N — attention: done** (this PR). Three signals, all fed by state that already existed. **The page title** says
+`(N) Project` while N chats wait for an answer — only waiting (`tab.done` stays set until the next turn, so counting
+it would never return to zero) and with one writer. **An OS notification** while the page is not being looked at
+(hidden, or another window has the focus) when a turn finishes, fails, or needs an answer; it carries a fixed title and
+the project and chat NAME, never a word the model wrote (the notification center keeps it), a click opens the chat, and a
+control in the header's More menu switches it on — the permission is asked for there, from a click, and nowhere else
+(the one place that used to ask from an event, the rate-limit alert, now goes through the same gate). Hidden where the
+page is not a secure context (LAN http), because the browser offers no permission there. **The Activity panel** marks a
+running chat that is blocked on the user (`waiting`: a question put to the user or an engine prompt), in the panel and
+in the Global workspace row, in words as well as a colour; a waiting row is two lines, because on one the chat's name
+shrank to 39 px (0 px with a longer project) at the sidebar's 223 px — found by measuring in a browser after the DOM
+text test had passed. Checked on a real server with a fake `claude` that behaves like the MCP child, and in a real
+browser (see the PR).
 
 **U — done (#175).** U1 (autoscroll follows the gesture), U2 (digits and Enter on question cards) and
 U3 (`.pre-header` not selectable). **U4 (three CSS variables) is not built, on purpose:**

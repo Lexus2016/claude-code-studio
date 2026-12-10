@@ -143,6 +143,12 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
 .act-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .act-dot.run { background: #22c55e; animation: actPulse 1.6s infinite; }
 .act-dot.recovering { background: #f59e0b; }
+.act-dot.wait { background: #f59e0b; animation: actPulse 1.6s infinite; }
+.act-meta.act-wait { color: #f59e0b; font-weight: 600; }
+/* A chat that waits for you is two lines: the name first and alone, then source / project / time / label. */
+.act-item.act-item-wait { flex-wrap: wrap; row-gap: 2px; }
+.act-item.act-item-wait .act-second { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; padding-left: 14px; min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .act-dot.wait { animation: none; } }
 .act-dot.sched { background: #60a5fa; }
 .act-dot.recent { background: var(--border); }
 @keyframes actPulse { 0%{box-shadow:0 0 0 0 rgba(34,197,94,.5)} 70%{box-shadow:0 0 0 5px rgba(34,197,94,0)} 100%{box-shadow:0 0 0 0 rgba(34,197,94,0)} }
@@ -3689,6 +3695,7 @@ summary::-webkit-details-marker { display:none; }
       <button class="hb" onclick="newSession()" data-tip="New chat" data-i18n-tip="tip.new">&#xFF0B; <span data-i18n="btn.new">Chat</span></button>
       <details class="workspace-menu" id="workspaceMenu"><summary data-i18n="focus.more">More</summary><div class="workspace-menu-content">
       <button class="hb" onclick="openCliImport()" data-tip="Import Claude CLI sessions" data-i18n-tip="cli.import.tip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span data-i18n="cli.import.tip">Import CLI sessions</span></button>
+      <button class="hb" id="notifyBtn" onclick="toggleSysNotify()" style="display:none" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg> <span id="notifyBtnLabel"></span></button>
       <button class="hb" onclick="openCfgEditor()" data-tip="Configuration" data-i18n-tip="tip.cfg"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span data-i18n="cfg.title">Configuration</span></button>
       <select class="lang-sel" id="langSel" onchange="setLang(this.value)" data-i18n-aria="tip.lang" aria-label="Interface language" data-tip="Interface language" data-i18n-tip="tip.lang">
         <option value="en">EN</option>
@@ -5388,7 +5395,7 @@ const TRANSLATIONS = {
     'attach.file':'Додати файл (📎)',
     'drop.title':'Відпустіть, щоб прикріпити',
     'drop.hint':'Зображення та файли буде додано до повідомлення',
-    'tg.cmd':'Команди','tg.read':'Читання','tg.edit':'Зміни','tg.mcp':'Інтеграції','tg.other':'Інше','tg.err':'Помилки','tg.failed':'помилка','df.files':'Файли','df.written':'Записано','df.lines':'Рядки','df.more':'Ще рядків','df.trimmed':'Решта цієї зміни не збережена','df.all':'Усі входження','df.notapplied':'Не застосовано','gr.review':'Переглянути зміни','gr.title':'Перегляд перед злиттям','gr.loading':'Читаю гілку…','gr.failed':'Не вдалося прочитати гілку','gr.retry':'Спробувати ще раз','gr.nochanges':'Зливати нічого: у цій гілці немає змін відносно основної.','gr.clean':'Конфліктів немає','gr.conflict':'Конфлікти','gr.unknown':'Перевірка конфліктів недоступна','gr.mergenote':'Злиття зараз буде відхилено, а чат позначено як конфліктний.','gr.dirty':'Незбережені зміни в цей перегляд не входять. Спочатку збережіть їх (коміт).','gr.binary':'Двійковий файл','gr.omitted':'Не показано: перегляд обмежений.','gr.cut':'Решту цього файлу не прочитано','gr.filesmore':'Файлів не показано','gr.rowscut':'Перегляд показує початок кожного файлу; підсумки враховують усе.','gr.s.added':'Додано','gr.s.deleted':'Видалено','gr.s.modified':'Змінено','gr.s.mode':'Змінено права','gr.against':'проти','queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
+    'notify.btn.ask':'Увімкнути сповіщення на робочому столі','notify.btn.on':'Сповіщення на робочому столі: увімкнено','notify.btn.off':'Сповіщення на робочому столі: вимкнено','notify.btn.denied':'Сповіщення на робочому столі: заблоковано','notify.enabled':'Сповіщення на робочому столі увімкнено','notify.disabled':'Сповіщення на робочому столі вимкнено','notify.denied.tip':'Браузер блокує сповіщення для цього сайту. Дозвольте їх у налаштуваннях сайту й натисніть ще раз.','notify.title.done':'Відповідь готова','notify.title.input':'Потрібна ваша відповідь','notify.title.ask':'Питання до вас','notify.title.error':'Хід завершився помилкою','act.waiting':'чекає на вас','tg.cmd':'Команди','tg.read':'Читання','tg.edit':'Зміни','tg.mcp':'Інтеграції','tg.other':'Інше','tg.err':'Помилки','tg.failed':'помилка','df.files':'Файли','df.written':'Записано','df.lines':'Рядки','df.more':'Ще рядків','df.trimmed':'Решта цієї зміни не збережена','df.all':'Усі входження','df.notapplied':'Не застосовано','gr.review':'Переглянути зміни','gr.title':'Перегляд перед злиттям','gr.loading':'Читаю гілку…','gr.failed':'Не вдалося прочитати гілку','gr.retry':'Спробувати ще раз','gr.nochanges':'Зливати нічого: у цій гілці немає змін відносно основної.','gr.clean':'Конфліктів немає','gr.conflict':'Конфлікти','gr.unknown':'Перевірка конфліктів недоступна','gr.mergenote':'Злиття зараз буде відхилено, а чат позначено як конфліктний.','gr.dirty':'Незбережені зміни в цей перегляд не входять. Спочатку збережіть їх (коміт).','gr.binary':'Двійковий файл','gr.omitted':'Не показано: перегляд обмежений.','gr.cut':'Решту цього файлу не прочитано','gr.filesmore':'Файлів не показано','gr.rowscut':'Перегляд показує початок кожного файлу; підсумки враховують усе.','gr.s.added':'Додано','gr.s.deleted':'Видалено','gr.s.modified':'Змінено','gr.s.mode':'Змінено права','gr.against':'проти','queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
     'interrupt.label':'Відправити як:','interrupt.stream':'📩 Уточнити поточне','interrupt.queue':'📝 Нове завдання (черга)',
     'interrupt.pill.clarify':'Уточнити','interrupt.pill.queue':'Черга','interrupt.pill.clarify.tip':'Натисніть щоб переключити на режим черги','interrupt.pill.queue.tip':'Натисніть щоб переключити на режим уточнення',
     'interrupt.queued':'Уточнення надіслано','interrupt.delivered':'Доставлено до Claude','interrupt.expired':'Завдання завершено',
@@ -5849,7 +5856,7 @@ const TRANSLATIONS = {
     'attach.file':'Attach file (📎)',
     'drop.title':'Drop to attach',
     'drop.hint':'Images and files will be added to your message',
-    'tg.cmd':'Commands','tg.read':'Reads','tg.edit':'Edits','tg.mcp':'Integrations','tg.other':'Other','tg.err':'Errors','tg.failed':'failed','df.files':'Files','df.written':'Written','df.lines':'Lines','df.more':'More lines','df.trimmed':'The rest of this change was not stored','df.all':'All occurrences','df.notapplied':'Not applied','gr.review':'Review changes','gr.title':'Review before merge','gr.loading':'Reading the branch…','gr.failed':'Could not read the branch','gr.retry':'Try again','gr.nochanges':'Nothing to merge: this branch has no changes against the main one.','gr.clean':'No conflicts','gr.conflict':'Conflicts','gr.unknown':'Conflict check unavailable','gr.mergenote':'Merging now would be refused and the chat flagged as conflicted.','gr.dirty':'Uncommitted changes are not part of this review. Commit them first to include them.','gr.binary':'Binary file','gr.omitted':'Not shown: the review is limited.','gr.cut':'The rest of this file was not read','gr.filesmore':'Files not listed','gr.rowscut':'The review shows the start of each file; the totals count everything.','gr.s.added':'Added','gr.s.deleted':'Deleted','gr.s.modified':'Modified','gr.s.mode':'Mode changed','gr.against':'against','queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
+    'notify.btn.ask':'Enable desktop notifications','notify.btn.on':'Desktop notifications: on','notify.btn.off':'Desktop notifications: off','notify.btn.denied':'Desktop notifications: blocked','notify.enabled':'Desktop notifications are on','notify.disabled':'Desktop notifications are off','notify.denied.tip':'The browser blocks notifications for this site. Allow them in the site settings, then click again.','notify.title.done':'Reply ready','notify.title.input':'Needs your answer','notify.title.ask':'A question for you','notify.title.error':'The turn failed','act.waiting':'waiting for you','tg.cmd':'Commands','tg.read':'Reads','tg.edit':'Edits','tg.mcp':'Integrations','tg.other':'Other','tg.err':'Errors','tg.failed':'failed','df.files':'Files','df.written':'Written','df.lines':'Lines','df.more':'More lines','df.trimmed':'The rest of this change was not stored','df.all':'All occurrences','df.notapplied':'Not applied','gr.review':'Review changes','gr.title':'Review before merge','gr.loading':'Reading the branch…','gr.failed':'Could not read the branch','gr.retry':'Try again','gr.nochanges':'Nothing to merge: this branch has no changes against the main one.','gr.clean':'No conflicts','gr.conflict':'Conflicts','gr.unknown':'Conflict check unavailable','gr.mergenote':'Merging now would be refused and the chat flagged as conflicted.','gr.dirty':'Uncommitted changes are not part of this review. Commit them first to include them.','gr.binary':'Binary file','gr.omitted':'Not shown: the review is limited.','gr.cut':'The rest of this file was not read','gr.filesmore':'Files not listed','gr.rowscut':'The review shows the start of each file; the totals count everything.','gr.s.added':'Added','gr.s.deleted':'Deleted','gr.s.modified':'Modified','gr.s.mode':'Mode changed','gr.against':'against','queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
     'interrupt.label':'Send as:','interrupt.stream':'📩 Clarify current','interrupt.queue':'📝 New task (queue)',
     'interrupt.pill.clarify':'Clarify','interrupt.pill.queue':'Queue','interrupt.pill.clarify.tip':'Click to switch to queue mode','interrupt.pill.queue.tip':'Click to switch to clarify mode',
     'interrupt.queued':'Clarification sent','interrupt.delivered':'Delivered to Claude','interrupt.expired':'Task ended',
@@ -6310,7 +6317,7 @@ const TRANSLATIONS = {
     'attach.file':'Прикрепить файл (📎)',
     'drop.title':'Отпустите, чтобы прикрепить',
     'drop.hint':'Изображения и файлы будут добавлены к сообщению',
-    'tg.cmd':'Команды','tg.read':'Чтение','tg.edit':'Правки','tg.mcp':'Интеграции','tg.other':'Прочее','tg.err':'Ошибки','tg.failed':'ошибка','df.files':'Файлы','df.written':'Записано','df.lines':'Строки','df.more':'Ещё строк','df.trimmed':'Остальная часть этого изменения не сохранена','df.all':'Все вхождения','df.notapplied':'Не применено','gr.review':'Просмотреть изменения','gr.title':'Просмотр перед слиянием','gr.loading':'Читаю ветку…','gr.failed':'Не удалось прочитать ветку','gr.retry':'Повторить','gr.nochanges':'Сливать нечего: в этой ветке нет изменений относительно основной.','gr.clean':'Конфликтов нет','gr.conflict':'Конфликты','gr.unknown':'Проверка конфликтов недоступна','gr.mergenote':'Слияние сейчас будет отклонено, а чат помечен как конфликтный.','gr.dirty':'Несохранённые изменения в этот просмотр не входят. Сначала сохраните их (коммит).','gr.binary':'Двоичный файл','gr.omitted':'Не показано: просмотр ограничен.','gr.cut':'Остальная часть этого файла не прочитана','gr.filesmore':'Файлов не показано','gr.rowscut':'Просмотр показывает начало каждого файла; итоги учитывают всё.','gr.s.added':'Добавлен','gr.s.deleted':'Удалён','gr.s.modified':'Изменён','gr.s.mode':'Изменены права','gr.against':'против','queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
+    'notify.btn.ask':'Включить уведомления на рабочем столе','notify.btn.on':'Уведомления на рабочем столе: включены','notify.btn.off':'Уведомления на рабочем столе: выключены','notify.btn.denied':'Уведомления на рабочем столе: заблокированы','notify.enabled':'Уведомления на рабочем столе включены','notify.disabled':'Уведомления на рабочем столе выключены','notify.denied.tip':'Браузер блокирует уведомления для этого сайта. Разрешите их в настройках сайта и нажмите ещё раз.','notify.title.done':'Ответ готов','notify.title.input':'Нужен ваш ответ','notify.title.ask':'Вопрос к вам','notify.title.error':'Ход завершился ошибкой','act.waiting':'ждёт вас','tg.cmd':'Команды','tg.read':'Чтение','tg.edit':'Правки','tg.mcp':'Интеграции','tg.other':'Прочее','tg.err':'Ошибки','tg.failed':'ошибка','df.files':'Файлы','df.written':'Записано','df.lines':'Строки','df.more':'Ещё строк','df.trimmed':'Остальная часть этого изменения не сохранена','df.all':'Все вхождения','df.notapplied':'Не применено','gr.review':'Просмотреть изменения','gr.title':'Просмотр перед слиянием','gr.loading':'Читаю ветку…','gr.failed':'Не удалось прочитать ветку','gr.retry':'Повторить','gr.nochanges':'Сливать нечего: в этой ветке нет изменений относительно основной.','gr.clean':'Конфликтов нет','gr.conflict':'Конфликты','gr.unknown':'Проверка конфликтов недоступна','gr.mergenote':'Слияние сейчас будет отклонено, а чат помечен как конфликтный.','gr.dirty':'Несохранённые изменения в этот просмотр не входят. Сначала сохраните их (коммит).','gr.binary':'Двоичный файл','gr.omitted':'Не показано: просмотр ограничен.','gr.cut':'Остальная часть этого файла не прочитана','gr.filesmore':'Файлов не показано','gr.rowscut':'Просмотр показывает начало каждого файла; итоги учитывают всё.','gr.s.added':'Добавлен','gr.s.deleted':'Удалён','gr.s.modified':'Изменён','gr.s.mode':'Изменены права','gr.against':'против','queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
     'interrupt.label':'Отправить как:','interrupt.stream':'📩 Уточнить текущее','interrupt.queue':'📝 Новая задача (очередь)',
     'interrupt.pill.clarify':'Уточнить','interrupt.pill.queue':'Очередь','interrupt.pill.clarify.tip':'Нажмите чтобы переключить на режим очереди','interrupt.pill.queue.tip':'Нажмите чтобы переключить на режим уточнения',
     'interrupt.queued':'Уточнение отправлено','interrupt.delivered':'Доставлено в Claude','interrupt.expired':'Задание завершено',
@@ -6739,7 +6746,7 @@ const TRANSLATIONS = {
     "editor.opened":"Ouvert dans {{editor}}",
     "editor.hint":"Si rien ne s’est ouvert, {{editor}} n’est pas installé sur cette machine (un projet distant nécessite aussi l’extension Remote-SSH).",
     "editor.failed":"Impossible d’ouvrir dans {{editor}}","chip.remove":"Retirer","attach.file":"Joindre un fichier (📎)",
-    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","tg.cmd":"Commandes","tg.read":"Lectures","tg.edit":"Modifications","tg.mcp":"Intégrations","tg.other":"Autres","tg.err":"Erreurs","tg.failed":"échec","df.files":"Fichiers","df.written":"Écrit","df.lines":"Lignes","df.more":"Lignes en plus","df.trimmed":"Le reste de ce changement n’a pas été enregistré","df.all":"Toutes les occurrences","df.notapplied":"Non appliqué","gr.review":"Examiner les changements","gr.title":"Revue avant fusion","gr.loading":"Lecture de la branche…","gr.failed":"Impossible de lire la branche","gr.retry":"Réessayer","gr.nochanges":"Rien à fusionner : cette branche n'a aucun changement par rapport à la branche principale.","gr.clean":"Aucun conflit","gr.conflict":"Conflits","gr.unknown":"Vérification des conflits indisponible","gr.mergenote":"La fusion serait refusée maintenant et la discussion marquée en conflit.","gr.dirty":"Les changements non validés ne font pas partie de cette revue. Validez-les d'abord (commit).","gr.binary":"Fichier binaire","gr.omitted":"Non affiché : la revue est limitée.","gr.cut":"Le reste de ce fichier n'a pas été lu","gr.filesmore":"Fichiers non listés","gr.rowscut":"La revue montre le début de chaque fichier ; les totaux comptent tout.","gr.s.added":"Ajouté","gr.s.deleted":"Supprimé","gr.s.modified":"Modifié","gr.s.mode":"Droits modifiés","gr.against":"contre","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
+    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","notify.btn.ask":"Activer les notifications du bureau","notify.btn.on":"Notifications du bureau : activées","notify.btn.off":"Notifications du bureau : désactivées","notify.btn.denied":"Notifications du bureau : bloquées","notify.enabled":"Les notifications du bureau sont activées","notify.disabled":"Les notifications du bureau sont désactivées","notify.denied.tip":"Le navigateur bloque les notifications pour ce site. Autorisez-les dans les paramètres du site, puis cliquez à nouveau.","notify.title.done":"Réponse prête","notify.title.input":"Votre réponse est attendue","notify.title.ask":"Une question pour vous","notify.title.error":"Le tour a échoué","act.waiting":"vous attend","tg.cmd":"Commandes","tg.read":"Lectures","tg.edit":"Modifications","tg.mcp":"Intégrations","tg.other":"Autres","tg.err":"Erreurs","tg.failed":"échec","df.files":"Fichiers","df.written":"Écrit","df.lines":"Lignes","df.more":"Lignes en plus","df.trimmed":"Le reste de ce changement n’a pas été enregistré","df.all":"Toutes les occurrences","df.notapplied":"Non appliqué","gr.review":"Examiner les changements","gr.title":"Revue avant fusion","gr.loading":"Lecture de la branche…","gr.failed":"Impossible de lire la branche","gr.retry":"Réessayer","gr.nochanges":"Rien à fusionner : cette branche n'a aucun changement par rapport à la branche principale.","gr.clean":"Aucun conflit","gr.conflict":"Conflits","gr.unknown":"Vérification des conflits indisponible","gr.mergenote":"La fusion serait refusée maintenant et la discussion marquée en conflit.","gr.dirty":"Les changements non validés ne font pas partie de cette revue. Validez-les d'abord (commit).","gr.binary":"Fichier binaire","gr.omitted":"Non affiché : la revue est limitée.","gr.cut":"Le reste de ce fichier n'a pas été lu","gr.filesmore":"Fichiers non listés","gr.rowscut":"La revue montre le début de chaque fichier ; les totaux comptent tout.","gr.s.added":"Ajouté","gr.s.deleted":"Supprimé","gr.s.modified":"Modifié","gr.s.mode":"Droits modifiés","gr.against":"contre","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
     "queue.del.title":"Retirer de la file","interrupt.label":"Envoyer comme :","interrupt.stream":"📩 Clarifier en cours","interrupt.queue":"📝 Nouvelle tâche (file d'attente)",
     "interrupt.pill.clarify":"Clarifier","interrupt.pill.queue":"File d'attente","interrupt.pill.clarify.tip":"Cliquez pour passer en mode file d'attente",
     "interrupt.pill.queue.tip":"Cliquez pour passer en mode clarification","interrupt.queued":"Clarification envoyée","interrupt.delivered":"Remis à Claude","interrupt.expired":"Tâche terminée",
@@ -7098,7 +7105,7 @@ const TRANSLATIONS = {
     "editor.opened":"נפתח ב־{{editor}}",
     "editor.hint":"אם דבר לא נפתח — {{editor}} אינו מותקן במחשב הזה (פרויקט מרוחק דורש גם את התוסף Remote-SSH).",
     "editor.failed":"לא ניתן לפתוח ב־{{editor}}","chip.remove":"הסרה","attach.file":"צירוף קובץ (📎)","drop.title":"שחררו כאן לצירוף",
-    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","tg.cmd":"פקודות","tg.read":"קריאות","tg.edit":"עריכות","tg.mcp":"אינטגרציות","tg.other":"אחר","tg.err":"שגיאות","tg.failed":"נכשל","df.files":"קבצים","df.written":"נכתב","df.lines":"שורות","df.more":"עוד שורות","df.trimmed":"שאר השינוי לא נשמר","df.all":"כל המופעים","df.notapplied":"לא הוחל","gr.review":"סקירת שינויים","gr.title":"סקירה לפני מיזוג","gr.loading":"קורא את הענף…","gr.failed":"לא ניתן לקרוא את הענף","gr.retry":"נסה שוב","gr.nochanges":"אין מה למזג: בענף הזה אין שינויים ביחס לענף הראשי.","gr.clean":"אין התנגשויות","gr.conflict":"התנגשויות","gr.unknown":"בדיקת ההתנגשויות אינה זמינה","gr.mergenote":"מיזוג עכשיו יידחה והשיחה תסומן כמתנגשת.","gr.dirty":"שינויים שלא נשמרו אינם חלק מהסקירה. שמרו אותם קודם (קומיט).","gr.binary":"קובץ בינארי","gr.omitted":"לא מוצג: הסקירה מוגבלת.","gr.cut":"שאר הקובץ לא נקרא","gr.filesmore":"קבצים שלא הוצגו","gr.rowscut":"הסקירה מציגה את תחילת כל קובץ; הסיכומים סופרים הכול.","gr.s.added":"נוסף","gr.s.deleted":"נמחק","gr.s.modified":"שונה","gr.s.mode":"הרשאות שונו","gr.against":"מול","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
+    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","notify.btn.ask":"הפעלת התראות שולחן עבודה","notify.btn.on":"התראות שולחן עבודה: פועלות","notify.btn.off":"התראות שולחן עבודה: כבויות","notify.btn.denied":"התראות שולחן עבודה: חסומות","notify.enabled":"התראות שולחן העבודה הופעלו","notify.disabled":"התראות שולחן העבודה כובו","notify.denied.tip":"הדפדפן חוסם התראות עבור אתר זה. אפשרו אותן בהגדרות האתר ולחצו שוב.","notify.title.done":"התשובה מוכנה","notify.title.input":"נדרשת תשובתכם","notify.title.ask":"שאלה אליכם","notify.title.error":"הסבב נכשל","act.waiting":"ממתין לכם","tg.cmd":"פקודות","tg.read":"קריאות","tg.edit":"עריכות","tg.mcp":"אינטגרציות","tg.other":"אחר","tg.err":"שגיאות","tg.failed":"נכשל","df.files":"קבצים","df.written":"נכתב","df.lines":"שורות","df.more":"עוד שורות","df.trimmed":"שאר השינוי לא נשמר","df.all":"כל המופעים","df.notapplied":"לא הוחל","gr.review":"סקירת שינויים","gr.title":"סקירה לפני מיזוג","gr.loading":"קורא את הענף…","gr.failed":"לא ניתן לקרוא את הענף","gr.retry":"נסה שוב","gr.nochanges":"אין מה למזג: בענף הזה אין שינויים ביחס לענף הראשי.","gr.clean":"אין התנגשויות","gr.conflict":"התנגשויות","gr.unknown":"בדיקת ההתנגשויות אינה זמינה","gr.mergenote":"מיזוג עכשיו יידחה והשיחה תסומן כמתנגשת.","gr.dirty":"שינויים שלא נשמרו אינם חלק מהסקירה. שמרו אותם קודם (קומיט).","gr.binary":"קובץ בינארי","gr.omitted":"לא מוצג: הסקירה מוגבלת.","gr.cut":"שאר הקובץ לא נקרא","gr.filesmore":"קבצים שלא הוצגו","gr.rowscut":"הסקירה מציגה את תחילת כל קובץ; הסיכומים סופרים הכול.","gr.s.added":"נוסף","gr.s.deleted":"נמחק","gr.s.modified":"שונה","gr.s.mode":"הרשאות שונו","gr.against":"מול","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
     "interrupt.queue":"📝 משימה חדשה (תור)","interrupt.pill.clarify":"הבהרה","interrupt.pill.queue":"תור","interrupt.pill.clarify.tip":"לחצו למעבר למצב תור",
     "interrupt.pill.queue.tip":"לחצו למעבר למצב הבהרה","interrupt.queued":"ההבהרה נשלחה","interrupt.delivered":"נמסר ל-Claude","interrupt.expired":"המשימה הסתיימה","agents.title":"Agents פעילים",
     "sess.fork":"יצירת עותק של הצ'אט הזה עם אותה היסטוריית Claude","sess.fork.na":"פיצול לא זמין — אין סשן Claude CLI","sess.forked":"הסשן פוצל","sess.delete.tip":"מחיקת צ'אט",
@@ -7277,7 +7284,7 @@ const I18N_RERENDER = [
   'renderCommands', 'renderAgents', 'renderProjects', 'renderRemoteHostsList',
   'renderGlobalHome', 'renderCfgForm',
   'renderRemoteHostSelect', 'renderTabs', 'updateSessBarSkills', 'loadHist', 'updateMobSubtitle',
-  'relabelToolGroups', 'renderGitReview',
+  'relabelToolGroups', 'renderGitReview', 'paintNotifyBtn',
 ];
 function rerenderI18nDynamic() {
   if (!_i18nDynReady) return;
@@ -7356,6 +7363,113 @@ function _bgNotify(tabId, found, level, title, detail) {
     timestamp: Date.now(),
   });
 }
+
+// ─── Attention (release 9.0.0, track N) ─────────────────────────────────────────────────────
+// Three ways the studio says "a chat needs you", all fed by state that already exists: a counter in
+// the page title, an OS notification while the page is not being looked at, and (server side) a
+// "waiting" mark on an Activity row. The in-page rail above (_bgNotify) is unchanged.
+const NOTIFY_PREF_KEY = 'cc_notify';
+
+// How many chats are WAITING for an answer. Only that: `tab.done` stays set until the next turn
+// starts, so it is not "unread", and counting it would never return to zero.
+function attentionCount() {
+  let n = 0;
+  for (const tb of openTabs) if (tabDotKind(tb, tabState[tb.id]) === 'waiting') n++;
+  return n;
+}
+// The ONE writer of document.title (a source pin fails on a second one).
+function updateDocTitle() {
+  try {
+    const proj = curProjectId ? projects.find(p => p.id === curProjectId) : null;
+    const next = (attentionCount() > 0 ? '(' + attentionCount() + ') ' : '') + (proj ? proj.name : 'Claude Code Studio');
+    if (document.title !== next) document.title = next;
+  } catch {}
+}
+
+// 'unsupported' — no Notification API, or a page that is not a secure context (LAN http): the browser
+//                 offers no permission there, so the control is hidden instead of promising one.
+// 'denied'      — the user blocked the site; only the browser's own settings can undo it.
+// 'ask'         — never decided: a CLICK may ask.
+// 'on' / 'off'  — granted; the studio's own switch. Unset counts as on, so a permission granted
+//                 before this switch existed keeps working.
+function sysNotifyState() {
+  if (typeof Notification === 'undefined' || !window.isSecureContext) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  if (Notification.permission !== 'granted') return 'ask';
+  let off = false;
+  try { off = localStorage.getItem(NOTIFY_PREF_KEY) === '0'; } catch {}
+  return off ? 'off' : 'on';
+}
+function _plainText(s, max) {
+  return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+}
+
+// The page's own icon (the <link rel=icon> data URI), not a file: there is no /favicon.ico to fetch.
+function _notifyIcon() {
+  try {
+    const l = document.querySelector('link[rel~="icon"]');
+    return l && l.href ? l.href : undefined;
+  } catch { return undefined; }
+}
+
+// An OS notification. Plain text only, and never a word the model wrote: the notification center keeps
+// it on screen and in a history, so it carries the chat's NAME and a fixed title, and a click opens the
+// chat where the question is. Same `tag` replaces instead of stacking.
+function sysNotify(o) {
+  if (sysNotifyState() !== 'on') return false;
+  try {
+    const n = new Notification(_plainText(o.title, 120), { body: _plainText(o.body, 200), tag: o.tag || undefined, icon: _notifyIcon() });
+    if (o.sessionId) n.onclick = () => {
+      try { window.focus(); } catch {}
+      try { activityOpen(o.sessionId, o.projectId || ''); } catch {}
+      try { n.close(); } catch {}
+    };
+    return true;
+  } catch { return false; }
+}
+// "Not being looked at": the page is hidden or another window has the focus. A page the user is in
+// already shows the in-page rail, and a second signal on top of it is noise.
+function _pageUnseen() {
+  return !!document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus());
+}
+const _ATTENTION_TITLE = {
+  done: 'notify.title.done', input: 'notify.title.input', ask: 'notify.title.ask', error: 'notify.title.error',
+};
+function attentionNotify(kind, tabId, found, body) {
+  if (!_pageUnseen() || !Object.prototype.hasOwnProperty.call(_ATTENTION_TITLE, kind)) return false;
+  const chat = found?.tab?.title || '';
+  const projId = found?.projId || curProjectId;
+  const proj = projects.find(p => p.id === projId)?.name || '';
+  return sysNotify({ title: t(_ATTENTION_TITLE[kind]), body: [proj, chat, body].filter(Boolean).join(' › '), tag: 'ccs-' + kind + '-' + tabId, sessionId: tabId, projectId: projId });
+}
+
+function paintNotifyBtn() {
+  const b = $i('notifyBtn'); if (!b) return;
+  const st = sysNotifyState();
+  b.style.display = st === 'unsupported' ? 'none' : '';
+  const label = t('notify.btn.' + st);               // st is one of our four words, never user text
+  const l = $i('notifyBtnLabel'); if (l) l.textContent = label;
+  b.setAttribute('aria-label', label);
+  b.setAttribute('aria-pressed', st === 'on' ? 'true' : 'false');
+  b.setAttribute('data-tip', st === 'denied' ? t('notify.denied.tip') : label);
+}
+// The ONLY caller of requestPermission. A click is the gesture a browser requires; asking from an
+// event (a finished turn) is ignored or blocked by current Chrome and Firefox.
+async function toggleSysNotify() {
+  const st = sysNotifyState();
+  const set = v => { try { localStorage.setItem(NOTIFY_PREF_KEY, v); } catch {} };
+  if (st === 'denied') toast(t('notify.denied.tip'), true, 6000);
+  else if (st === 'on') { set('0'); toast(t('notify.disabled')); }
+  else if (st === 'off') { set('1'); toast(t('notify.enabled')); }
+  else if (st === 'ask') {
+    try { await Notification.requestPermission(); } catch {}
+    if (Notification.permission === 'granted') { set('1'); toast(t('notify.enabled')); }
+    else if (Notification.permission === 'denied') toast(t('notify.denied.tip'), true, 6000);
+  }
+  paintNotifyBtn();
+}
+// The user can change the permission in the browser's own settings while the page is open.
+window.addEventListener('focus', () => { paintNotifyBtn(); });
 
 // ─── Notifications (non-blocking, from notify_user MCP) ──────────────────
 const NOTIF_MAX_VISIBLE = 5;
@@ -8769,6 +8883,7 @@ function handleWsMsg(d) {
       }
       // For background tabs: clear saved streaming text (message is now persisted to DB)
       if (!isVisible) { const ts = getTS(tabId); if (ts) { ts.curTxt = ''; ts._thinkingTxt = ''; ts._toolCounts = {}; ts._toolLog = []; ts._hadTool = false; ts.curAgent = null; } }
+      if (!d.taskId) attentionNotify('done', tabId, found, '');   // OS-level, only while the page is not seen
       if (found?.tab) { found.tab.generating = false; found.tab.done = true; }
       if (isCurrent) { renderTabs(); if ((tabId === activeTabId || tabId === generatingTabId) && !d.taskId) generatingTabId = null; }
       else renderProjects(); // background: remove busy dot from project
@@ -8928,6 +9043,7 @@ function handleWsMsg(d) {
         const ts = getTS(tabId); if (ts) { ts.curTxt = ''; ts._thinkingTxt = ''; ts._toolCounts = {}; ts._toolLog = []; ts._hadTool = false; ts.curAgent = null; }
         _bgNotify(tabId, found, 'error', t('notif.bg_error'), d.error);
       }
+      attentionNotify('error', tabId, found, '');
       if (found?.tab) { found.tab.generating = false; }
       if (isCurrent) { renderTabs(); if (tabId === activeTabId) generatingTabId = null; }
       else renderProjects();
@@ -8972,6 +9088,7 @@ function handleWsMsg(d) {
       renderTabs();   // the dot turns "waiting" (tabDotKind)
       if (isVisible) renderInputNeededCard(d);
       else _bgNotify(tabId, found, 'warning', t('term.needinput.notif'), String(d.prompt || '').split('\n').slice(-2).join(' ').slice(0, 140));
+      attentionNotify('input', tabId, found, '');
       _paintPaneWanted();
       break;
     }
@@ -9002,6 +9119,7 @@ function handleWsMsg(d) {
         const _q = (Array.isArray(d.questions) && d.questions[0]?.question) || d.question || '';
         _bgNotify(tabId, found, 'warning', t('notif.bg_ask'), _q);
       }
+      attentionNotify('ask', tabId, found, '');
       break;
 
     case 'ask_tool':
@@ -9014,6 +9132,7 @@ function handleWsMsg(d) {
         ts._pendingAskTool.push(d);
         _bgNotify(tabId, found, 'warning', t('notif.bg_ask'), d.question || '');
       }
+      attentionNotify('ask', tabId, found, '');
       break;
 
     case 'ask_user_timeout': {
@@ -9568,15 +9687,10 @@ function closeRlModal() {
 
 // ── Browser Notification API (background tab) ──
 function _rlBrowserNotify(info, pct) {
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'default') {
-    Notification.requestPermission(); // non-blocking, result used on next call
-    return;
-  }
-  if (Notification.permission !== 'granted') return;
+  // Through the one gate (sysNotify). It used to call requestPermission() from here — an event, not a
+  // click, which current browsers ignore — and showed the notification whatever the user had chosen.
   const typeLabel = _rlTypeLabel(info);
-  const body = t('rl.notify.body').replace('{type}', typeLabel).replace('{pct}', pct);
-  try { new Notification(t('rl.notify.title'), { body, icon: '/favicon.ico', tag: 'rl-alert' }); } catch {}
+  sysNotify({ title: t('rl.notify.title'), body: t('rl.notify.body').replace('{type}', typeLabel).replace('{pct}', pct), tag: 'rl-alert' });
 }
 
 // ── localStorage persistence ──
@@ -12148,6 +12262,7 @@ function tabDotKind(tab, ts) {
 
 function renderTabs() {
   if (typeof updateWorkspaceLocation === 'function') updateWorkspaceLocation();
+  updateDocTitle();   // the "(N)" counts the tabs this bar paints as waiting
   const bar = $i('tabsBar'); if (!bar) return;
   // Shared project-switcher node (normally lives in .hdr-meta) — grab the live
   // reference before wiping the bar so it survives the rebuild below no matter
@@ -14357,7 +14472,7 @@ function renderGlobalHome() {
 
   const live = (act.live || []).filter(it => it.session_id);
   const recent = act.recent || [];
-  const chatBody = live.map(it => chatRow(it, t('act.live')))
+  const chatBody = live.map(it => chatRow(it, it.waiting ? t('act.waiting') : t('act.live')))
     .concat(recent.map(it => chatRow(it, it.updated_at ? _actAgo(Date.now() - _actTs(it.updated_at)) : '')))
     .join('');
 
@@ -14447,10 +14562,16 @@ function _actItemHtml(it, kind) {
       ).join('') + (it.bots.length > 4 ? `<span class="act-bot">+${it.bots.length - 4}</span>` : '') + `</span>`
     : '';
   if (kind === 'live') {
-    const dot = it.status === 'recovering' ? 'recovering' : 'run';
+    const dot = it.status === 'recovering' ? 'recovering' : (it.waiting ? 'wait' : 'run');
     const meta = it.status === 'recovering'
       ? `<span class="act-meta">↻ ${escH(t('act.recovering'))}</span>`
       : (it.started_at ? `<span class="act-meta act-timer" data-start="${it.started_at}">${escH(_actElapsed(it.started_at))}</span>` : '');
+    if (it.waiting) {
+      // Two lines: the NAME keeps the whole first one. On one line the label (flex-shrink:0, like the
+      // source, project and timer beside it) took the space the name needs — measured in a browser at
+      // the sidebar's 223 px, the name of a waiting chat got 39 px, and 0 px with a longer project.
+      return `<div class="act-item act-item-wait${staticCls}" ${onclick}><span class="act-dot ${dot}"></span><span class="act-name" title="${escH(it.title)}">${escH(it.title)}</span><span class="act-second">${bots}<span class="act-src">${escH(it.source||'')}</span>${proj}${meta}<span class="act-meta act-wait">${escH(t('act.waiting'))}</span></span></div>`;
+    }
     return `<div class="act-item${staticCls}" ${onclick}><span class="act-dot ${dot}"></span><span class="act-name" title="${escH(it.title)}">${escH(it.title)}</span>${bots}<span class="act-src">${escH(it.source||'')}</span>${proj}${meta}</div>`;
   }
   if (kind === 'scheduled') {
@@ -17467,7 +17588,7 @@ function renderProjects() {
 
   // Update header dropdown
   const activeProj = curProjectId ? projects.find(p => p.id === curProjectId) : null;
-  document.title = activeProj ? activeProj.name : 'Claude Code Studio';
+  updateDocTitle();
 
   // Update header dropdown
   const ddWrap = $i('projDdWrap');
@@ -20316,6 +20437,7 @@ function initFocusedWorkspace() {
 // ─── Init ─────────────────────────────────────────────────────────────────
 setLang(localStorage.getItem('lang') || 'en', false);
 _i18nDynReady = true; // dynamic renderers are safe to call only after boot
+paintNotifyBtn();     // the control stays hidden until it is painted: nothing else runs at boot (setLang above ran while the flag was still false)
 // Sync lang from server on load — the server is the source of truth here, so this
 // must not echo the value back at it either.
 fetch('/api/lang').then(r => r.json()).then(d => {

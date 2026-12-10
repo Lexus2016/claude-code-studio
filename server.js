@@ -7446,6 +7446,16 @@ app.get('/api/tasks/running-sessions', (req, res) => {
 // scheduled = upcoming todo tasks that carry a scheduled_at.
 // recent    = most-recently-touched sessions that are not currently live (<=20).
 // Project {id,name} is resolved server-side from workdir so the client never parses paths.
+// What a running chat is blocked on, if anything (release 9.0.0, track N): a question the agent put to the
+// user (ask_user, held in `pendingAskUser`), or a prompt the subscription engine's pane is showing
+// (`enginePrompts`). One answer from the two places the server already keeps this, so the Activity panel
+// cannot say something the tab dots and the banner do not.
+function chatWaitingKind(sid) {
+  for (const e of pendingAskUser.values()) if (e && e.sessionId === sid) return 'question';
+  try { if (enginePrompts.current(sid, isSessionLive(sid))) return 'prompt'; } catch {}
+  return null;
+}
+
 app.get('/api/activity', (req, res) => {
   try {
     const projList = loadProjects();
@@ -7493,6 +7503,7 @@ app.get('/api/activity', (req, res) => {
     // 1) In-memory active chats (web/telegram) — authoritative "running now".
     for (const [sid, info] of activeTasks) {
       const s = sessMeta.get(sid);
+      const waiting = chatWaitingKind(sid);
       live.push({
         kind: 'chat',
         session_id: sid,
@@ -7500,6 +7511,8 @@ app.get('/api/activity', (req, res) => {
         source: info?.source || 'web',
         started_at: info?.startedAt || null,
         status: 'running',
+        // additive: absent unless the chat is blocked on the user, so an older page sees the row it always did
+        ...(waiting ? { waiting } : {}),
         bots: chatBots(sid),
         ...resolveProj(s?.git_root || s?.workdir || null),
       });
