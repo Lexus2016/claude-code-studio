@@ -33,7 +33,10 @@ added to `messages` on the first start and no existing row is touched.
 - **Edit, MultiEdit and Write keep up to 32 KB of their input** as valid JSON (500 characters before,
   cut in the middle of a string). Every other tool keeps exactly what it kept. **The database and the
   JSON export grow** by what the calls carried; measured on one machine's transcripts, 99.7% of such
-  inputs now fit whole.
+  inputs now fit whole. **This is a privacy change, not only a size one:** the input of a Write or an
+  Edit is file content, so a file the agent wrote (a `.env`, a config with a key in it) is now kept in
+  the database on your machine, and in any JSON export you make, where before only its first 500
+  characters were. If you share exports, read them first. Old rows are not rewritten.
 - **Not in 9.0:** a reload in the middle of a turn still shows none of that turn's calls until it
   ends, and multi-agent and bot turns have no timeline.
 
