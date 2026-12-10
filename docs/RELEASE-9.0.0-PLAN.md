@@ -70,7 +70,13 @@ instead of `✓`, a failed row says `failed` and shows the line that says what w
 alone. Only a call KNOWN to have failed counts, so an old chat shows nothing. Checked in a real browser: live,
 a failure that arrives while the tab is in the background, Stop, reload, a language switch (Hebrew mirrors).
 **Found by the parity test, not by looking:** reload drew a hidden tool (`ask_user` and friends) as a call of the
-timeline while live never had, so its failure would have counted on one side only. T4 (diff cards) follows.
+timeline while live never had, so its failure would have counted on one side only.
+**T4 — diff cards.** An opened Edit / MultiEdit / Write row shows a diff card, and an opened group says
+`Files: N · +x −y · Written: N` (`Label: N`, five languages). A pure `toolDiff` (800 generated edits checked
+against an oracle) strips the trim marker so it is never drawn as a line, does not look for a shared end when a
+side was trimmed, and treats a Write as "N lines written" — never as `+1001 −0`. A failed call is left out of the
+summary and its card says `Not applied`. One row builder is shared with the merge review (R). Found while
+checking in a browser, not by a test: the card for a FAILED Edit looked exactly like one that worked.
 
 **U — done (#175).** U1 (autoscroll follows the gesture), U2 (digits and Enter on question cards) and
 U3 (`.pre-header` not selectable). **U4 (three CSS variables) is not built, on purpose:**
