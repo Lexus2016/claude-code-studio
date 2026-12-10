@@ -64,8 +64,13 @@ and the answer is stored on the call's own row: `tool_error` (1 failed / 0 answe
 FAILED call only, `tool_brief` — one line, ~160 characters, the exit-code line joined to the stderr line
 (53% of real failures lead with a bare `Exit code N`; 7% arrive wrapped in `<tool_use_error>`). A success's
 output is never previewed, so it is on no frame, in no row and in no export — the studio stored no tool output
-at all before, and output is where secrets turn up. The new `tool_result` frame is additive. T3b (the errors
-count in a group head, the failed row marked) and T4 (diff cards) follow.
+at all before, and output is where secrets turn up. The new `tool_result` frame is additive (#178).
+**T3b — the page draws it.** A group head says `· Errors: N` (five languages), a group with a failure shows `⚠`
+instead of `✓`, a failed row says `failed` and shows the line that says what went wrong — in text, not by colour
+alone. Only a call KNOWN to have failed counts, so an old chat shows nothing. Checked in a real browser: live,
+a failure that arrives while the tab is in the background, Stop, reload, a language switch (Hebrew mirrors).
+**Found by the parity test, not by looking:** reload drew a hidden tool (`ask_user` and friends) as a call of the
+timeline while live never had, so its failure would have counted on one side only. T4 (diff cards) follows.
 
 **U — done (#175).** U1 (autoscroll follows the gesture), U2 (digits and Enter on question cards) and
 U3 (`.pre-header` not selectable). **U4 (three CSS variables) is not built, on purpose:**

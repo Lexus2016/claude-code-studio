@@ -1628,7 +1628,7 @@ the live path and the reload path draw from it, so they cannot disagree about th
   reads, edits, integrations, other); a plural-form sentence ("14 commands") needs per-language forms
   Ukrainian, Russian and Hebrew do not share with English. `toolCategory` is a `switch`, not a lookup
   object: a tool name arrives from a model or an MCP server and `({})['constructor']` is a function. The
-  slot for T3's `errors: N` is not built.
+  head's `Errors: N` slot is filled from T3 (see "What a call answered").
 - **Expanding a stored group reads its rows lazily.** The session load blanks tool `content`, so a group
   opened after a reload fetches just its own rows from `GET /api/sessions/:id/tool-inputs?ids=…`: at most 50
   ids, positive integers only, scoped to the session AND to `type='tool'` (a text row, a user row or another
@@ -1645,8 +1645,8 @@ the live path and the reload path draw from it, so they cannot disagree about th
   user copies, and a search for "edits" would match every answer that ran an Edit. A timeline's paragraphs
   are joined with a blank line, not concatenated.
 - **Not built, stated:** a reload in the MIDDLE of a turn still shows none of that turn's calls (the turn's
-  rows are written as it runs but the live path owns the bubble until it ends); a group does not show
-  per-call results (T3); multi-agent and bot turns are not timelines; and there is no booted-server test of
+  rows are written as it runs but the live path owns the bubble until it ends); multi-agent and bot turns
+  are not timelines; and there is no booted-server test of
   the SUBSCRIPTION engine's reload — its offsets are pinned at the engine (`tool-text-offsets.test.js` drives
   `runInteractiveSingle` against a fake `claude` in tmux) and its write order by source, but the two halves are
   not run together.
@@ -1656,8 +1656,7 @@ the live path and the reload path draw from it, so they cannot disagree about th
 The studio used to know that a tool was CALLED and nothing about how it went. The CLI answers every `tool_use`
 with a `tool_result` block in a `user` record (`{ tool_use_id, is_error, content }`) — the same shape out of the
 `stream-json` pipe (API and SSH) and out of the interactive TUI's transcript file, so ONE reader
-(`toolResultsOf()` in `tool-input.js`) serves all three transports. This is the server half; the page does not
-draw it yet.
+(`toolResultsOf()` in `tool-input.js`) serves all three transports. T3a is the server half, T3b draws it.
 
 - **What is kept is deliberately small, and that is a privacy decision.** Until now no tool OUTPUT was stored,
   and output is where secrets turn up (`env`, `cat .env`, a `curl` that echoes its headers). So whether a call
@@ -1695,6 +1694,38 @@ draw it yet.
   the shell id exists only in the tool RESULT — can be fixed now that results are threaded. It is not part of T3.
 - **Rehearsal:** every existing row is NULL, so an old chat renders exactly as before — the real-data fingerprint of
   the longest chats is the gate, not a new one.
+
+**T3b — the page.** A group head says `· Errors: N` after its `Label: N` parts, a group with a failure shows `⚠`
+instead of `✓`, and a failed row says `failed` and shows the line that says what went wrong.
+- **A failure is said in TEXT, never by colour alone.** The head's count is a word and a number (`Errors: 2`, in five
+  languages — `Помилки`, `Ошибки`, `Erreurs`, `שגיאות`), the row carries a `failed` label, and the red is
+  decoration. A group that finished with a failure never shows the tick: "finished" and "went well" are different
+  claims. The Hebrew layout mirrors correctly (checked in a browser; there is no automated RTL test).
+- **Only a call KNOWN to have failed counts** (`toolGroupErrors`: `err === true`). `err` is true / false / null; a call
+  whose answer never came, a row from before 9.0 and an agent turn are null and count for nothing, so a mixed turn
+  counts exactly the failures it has evidence for. An old chat shows no count at all.
+- **The page keeps the CLI's id of every call it records (`useId`) and a `tool_result` frame lands on the call with that
+  id, in THAT tab's log.** `streaming.toolLog` is the active tab's `_toolLog`, so the visible and the background paths
+  are one array and one handler; it reads `tabState[tabId]` without minting a state, and a frame for a call the page
+  never recorded — a hidden tool, an older turn, another client — finds nothing and is dropped. A tab in the background
+  records the answer too: a failure that arrives while the tab is away shows on its first paint after the return
+  (checked in a browser; the first version of that sentence would have been a guess). The row is marked at once and the
+  head repainted through the throttled tick, so an answer that arrives while a group is still running shows without
+  waiting for the turn to end.
+- **A success's preview is never kept, even in memory.** The entry holds `errBrief` only when `err === true`; opening a
+  stored group fetches `tool_brief` with the input and keeps it for a failed call only, and the display guard is a second
+  line, not the only one (`turn-timeline.test.mjs` asserts the entry, because a mutant that kept it was invisible at
+  the DOM level).
+- **Reload reads `tool_error` from the lite load**, so the head's count needs no fetch; the reason is read lazily with the
+  input. **A hidden tool (`ask_user` and friends) is not a call of the timeline on reload** (`_HIDDEN_TOOLS`): the server
+  stores it but never showed it live, so reload drew a call — and would have counted its failure — that live never had.
+  The page's list is pinned to the server's two chat paths by `turn-timeline-api.test.js`. (The counters bar of an old
+  turn still counts it, as it always did.)
+- **Parity is the gate.** A fourth scripted turn in `turn-timeline-api.test.js` has a failing Bash, a successful Edit, a
+  failing HIDDEN tool and an unanswered Read, and asserts the group — its call names AND its error count — is the same
+  built live from the frames and on reload from the rows (one failure: the Bash).
+- **Not built:** the legacy counters bar and the agent panel do not show errors (their turns carry no answers by
+  design); a reload in the middle of a turn still shows no calls.
 
 ### Autoscroll and question cards (release 9.0.0, track U)
 
