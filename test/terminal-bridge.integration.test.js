@@ -46,6 +46,14 @@ const winSize = name => require('child_process')
   .spawnSync('tmux', ['-L', bridge.TMUX_SOCKET, 'display-message', '-p', '-t', name, '#{window_width}x#{window_height}'], { encoding: 'utf8' })
   .stdout.trim();
 const screenHas = (name, s) => String(bridge.captureScreen(name) || '').includes(s);
+// What THIS tmux can tell us about a pane. A format variable it does not have expands to the empty
+// string, so a non-empty answer is the proof. Read from tmux's source: `bracket_paste_flag` exists
+// from 3.7, `focus_flag` never did, and `pane_private_modes` (the only carrier of ?1004) from 3.8.
+// CI runs the distribution's tmux (3.4 on ubuntu-latest, 3.3a in the Debian image), a developer's
+// laptop runs a newer one, and the assertions below must be true of BOTH — so they ask the tmux
+// they are running against instead of assuming the newest.
+const tmuxFormat = (name, fmt) => String(require('child_process')
+  .spawnSync('tmux', ['-L', bridge.TMUX_SOCKET, 'display-message', '-p', '-t', name, fmt], { encoding: 'utf8' }).stdout || '').trim();
 
 (async () => {
   // decodeOutputPayload is pure — check it even when tmux is missing.
@@ -331,30 +339,39 @@ const screenHas = (name, s) => String(bridge.captureScreen(name) || '').includes
       launchCommand: `sh -c "printf '\\033[?2004h\\033[?1004h\\033[?1000h\\033[?1006h\\033[?1h'; echo MODES-ARE-SET; sleep 60"`,
     });
     await waitFor(() => screenHas(mname, 'MODES-ARE-SET'));
+    const canPaste = tmuxFormat(mname, '#{bracket_paste_flag}') !== '';
+    const canFocus = tmuxFormat(mname, '#{pane_private_modes}') !== '';
+    console.log(`  (${require('child_process').spawnSync('tmux', ['-V'], { encoding: 'utf8' }).stdout.trim()}: bracketed paste ${canPaste ? 'reportable' : 'NOT reportable'}, focus events ${canFocus ? 'reportable' : 'NOT reportable'})`);
     const modes = bridge.paneModes(mname);
-    check('tmux reports the modes the program set before anyone attached',
-      modes && [modes.bracketedPaste, modes.focus, modes.mouseX10, modes.mouseSgr, modes.appCursor], [true, true, true, true, true]);
+    // A mode this tmux cannot report is null — "unknown" — never a guessed false.
+    check('tmux reports the modes the program set before anyone attached; a mode it cannot report is unknown, not off',
+      modes && [modes.bracketedPaste, modes.focus, modes.mouseX10, modes.mouseSgr, modes.appCursor],
+      [canPaste ? true : null, canFocus ? true : null, true, true, true]);
 
     let rep = Buffer.alloc(0);
     const hm = bridge.attach({ name: mname, cols: 80, rows: 24, onData: d => { rep = Buffer.concat([rep, d]); }, onExit: () => {} });
     await waitFor(() => rep.toString('latin1').includes('MODES-ARE-SET'));
-    await waitFor(() => rep.toString('latin1').includes('\x1b[?2004h'));
+    // ?1000h is in every tmux's answer, so it marks "the modes have arrived" on all of them.
+    await waitFor(() => rep.toString('latin1').includes('\x1b[?1000h'));
     const text = rep.toString('latin1');
-    check('a viewer that attaches LATER is told bracketed paste is on', text.includes('\x1b[?2004h'), true);
-    check('…and focus events, mouse tracking with its SGR encoding, and application cursor keys',
-      ['\x1b[?1004h', '\x1b[?1000h', '\x1b[?1006h', '\x1b[?1h'].map(x => text.includes(x)), [true, true, true, true]);
+    check('a viewer that attaches LATER is told bracketed paste is on — when this tmux can say so, and never told otherwise',
+      [text.includes('\x1b[?2004h'), text.includes('\x1b[?2004l')], [canPaste, false]);
+    check('…and focus events likewise; mouse tracking with its SGR encoding and application cursor keys on every tmux',
+      [text.includes('\x1b[?1004h'), text.includes('\x1b[?1004l'), ...['\x1b[?1000h', '\x1b[?1006h', '\x1b[?1h'].map(x => text.includes(x))],
+      [canFocus, false, true, true, true]);
     check('mouse tracking is reset before the one level tmux reports is set (levels are exclusive)',
       text.indexOf('\x1b[?1003l') >= 0 && text.indexOf('\x1b[?1000l') < text.indexOf('\x1b[?1000h'), true);
     check('the modes that need no repaint-ordering follow the screen text',
-      text.indexOf('MODES-ARE-SET') < text.indexOf('\x1b[?2004h'), true);
+      text.indexOf('MODES-ARE-SET') < text.indexOf('\x1b[?1000h'), true);
 
     // resync(): a viewer that had output dropped is repainted from tmux's copy, modes included.
     rep = Buffer.alloc(0);
     check('resync() issues a repaint', hm.resync(), true);
-    await waitFor(() => rep.toString('latin1').includes('\x1b[?2004h') && rep.toString('latin1').includes('MODES-ARE-SET'));
+    await waitFor(() => rep.toString('latin1').includes('\x1b[?1000h') && rep.toString('latin1').includes('MODES-ARE-SET'));
     const again = rep.toString('latin1');
     check('…a full one: cleared screen, the text again, the modes again',
-      [again.includes('\x1b[2J'), again.includes('MODES-ARE-SET'), again.includes('\x1b[?2004h')], [true, true, true]);
+      [again.includes('\x1b[2J'), again.includes('MODES-ARE-SET'), again.includes('\x1b[?1000h'), again.includes('\x1b[?2004h')],
+      [true, true, true, canPaste]);
     hm.close();
     bridge.killSession(mname);
 
@@ -380,12 +397,39 @@ const screenHas = (name, s) => String(bridge.captureScreen(name) || '').includes
     let plain = Buffer.alloc(0);
     const hp = bridge.attach({ name: pname, cols: 80, rows: 24, onData: d => { plain = Buffer.concat([plain, d]); }, onExit: () => {} });
     await waitFor(() => plain.toString('latin1').includes('PLAIN-PANE'));
-    await waitFor(() => plain.toString('latin1').includes('\x1b[?2004l'));
+    await waitFor(() => plain.toString('latin1').includes('\x1b[?1000l'));
     const pt = plain.toString('latin1');
-    check('a pane with no modes set is told so: paste/mouse/focus off, never on',
-      [pt.includes('\x1b[?2004l'), pt.includes('\x1b[?2004h'), pt.includes('\x1b[?1000h'), pt.includes('\x1b[?1049h')], [true, false, false, false]);
+    check('a pane with no modes set is told so: paste/mouse off wherever tmux can say, nothing ever switched on',
+      [pt.includes('\x1b[?1000l'), pt.includes('\x1b[?2004l'), pt.includes('\x1b[?2004h'), pt.includes('\x1b[?1000h'), pt.includes('\x1b[?1049h')],
+      [true, canPaste, false, false, false]);
     hp.close();
     bridge.killSession(pname);
+  }
+
+  // ── A multi-line paste is bracketed by what the PANE wants, on every tmux ───────────────────────
+  // The mode replay above is best-effort: a tmux older than 3.7 cannot say whether the pane turned
+  // bracketed paste on, so a late viewer's xterm does not know and would paste bare lines. The
+  // `paste` frame does not need it to know — `paste-buffer -p` brackets exactly when the PANE asked,
+  // which tmux tracks itself on every version. `cat -v` makes the markers visible.
+  {
+    const bname = 'ccsterm-itest-bracket';
+    const readerCmd = on => `sh -c "stty -icanon -echo; ${on ? "printf '\\033[?2004h'; " : ''}echo PASTE-READY; cat -v"`;
+    for (const on of [true, false]) {
+      bridge.killSession(bname);
+      bridge.ensureSession({ name: bname, workdir: '/tmp', launchCommand: readerCmd(on) });
+      await waitFor(() => screenHas(bname, 'PASTE-READY'));
+      // Attached AFTER the program started, as after any reload or reconnect.
+      const hb = bridge.attach({ name: bname, cols: 80, rows: 24, onData: () => {}, onExit: () => {} });
+      hb.paste('line one\nline two');
+      await waitFor(() => screenHas(bname, 'line two'));
+      const shown = String(bridge.captureScreen(bname) || '');
+      check(on
+        ? 'paste frame: a pane that asked for bracketed paste receives the block wrapped, so the newline is not an Enter'
+        : 'paste frame: a pane that did not ask for it receives the bare text, never stray markers',
+        [shown.includes('^[[200~line one'), shown.includes('line two^[[201~')], [on, on]);
+      hb.close();
+    }
+    bridge.killSession(bname);
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

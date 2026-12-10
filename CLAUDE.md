@@ -1211,6 +1211,20 @@ Four reports that all reduce to "the UI moved or stopped listening". Pinned by
   path (so it still needs a secure context; the send line is its fallback).
   `localhost` and `127.0.0.1` ARE secure contexts and hide this whole family — reproduce
   against the LAN IP.
+- **A keyboard paste is taken from the browser's `paste` event and sent as ONE server-side
+  paste.** Left to xterm, the text is wrapped in bracketed-paste markers only if xterm itself saw
+  the pane turn that mode on, and a viewer that attached after the program started (any reload,
+  any reconnect) never did: `line one⏎line two` arrived as two Enters and the TUI submitted the
+  first line. A capture-phase `paste` listener on the pane's host reads `clipboardData`
+  (no secure context needed), calls `preventDefault()` + `stopPropagation()` so xterm's own
+  listener never runs (no double paste) and hands the text to `pasteToTerminal(…, { sessionId })`,
+  i.e. the `paste` frame → `paste-buffer -p`, which brackets by what the PANE asked for. This is
+  the part that works on EVERY tmux; the mode replay on attach is the best-effort half (see "Terminal
+  MODES"). A paste with no text (an image, files) is not ours and is left alone. `preventDefault()`
+  belongs on THIS event and nowhere on the keydown that precedes it. Pinned by
+  `terminal-clipboard.test.js` (listener registered in the capture phase, CRLF normalised, an empty
+  clipboard untouched, the pane that was pasted into is the one that receives it) and, against a real
+  pane, by `terminal-bridge.integration.test.js` ("paste frame").
 - **"Copy last lines" reads xterm's buffer, not a selection (#153).** `termBufferTail()`
   is the pure half: soft-wrapped rows are joined into one logical line (a long command
   copies back as one command), trailing whitespace is trimmed only where a line really
@@ -1248,9 +1262,16 @@ Four reports that all reduce to "the UI moved or stopped listening". Pinned by
   redraw fixes those"; a redraw repaints cells, it does not re-send `?2004h`. tmux IS the terminal
   emulator in between, so it knows every mode: `paneModes()` reads them (`display-message` with
   one format string) and `modeSequences()` turns them into escapes. Rules: **a mode this tmux does
-  not report is left alone** — an empty expansion is "unknown", never "off" (tmux 3.8 has no
-  `focus_flag`; focus comes from `pane_private_modes`, the comma list of every DEC private mode
-  that is on); **the buffer switch goes BEFORE the repaint** (entering the alternate screen clears
+  not report is left alone** — an empty expansion is "unknown", never "off". Read from tmux's own
+  `format.c`: `bracket_paste_flag` exists from **3.7**, `focus_flag` never did, and
+  `pane_private_modes` (the only carrier of `?1004`) from **3.8** — so on `ubuntu-latest`'s 3.4 and
+  the Debian image's 3.3a both are unknown and not replayed, while mouse, cursor keys and keypad
+  are reported everywhere. The first version of the integration test assumed the newest tmux and
+  failed six checks on CI that passed locally; `terminal-bridge.integration.test.js` now PROBES the
+  tmux it runs under (`#{bracket_paste_flag}` non-empty = supported) and asserts the honest
+  contract on each: `true` where reportable, `null` where not, never a guessed `false`. Reproduce
+  CI by building the old tmux out of tree (`../src/configure --disable-utf8proc`) and putting it
+  first on `PATH`. **The buffer switch goes BEFORE the repaint** (entering the alternate screen clears
   it) and always normalises first (`?1049l` then, if the pane is on it, `?1049h`), so the result is
   the same whichever buffer the viewer was in; mouse tracking levels are exclusive, so all three
   are reset and the one tmux reports is set (`1003` > `1002` > `1000`), with the SGR/UTF-8

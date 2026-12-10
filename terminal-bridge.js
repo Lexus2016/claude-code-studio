@@ -287,10 +287,14 @@ function cursorSeq(name) {
 // tmux KNOWS every one of these (it is the terminal emulator in between), so they are read from
 // it and re-sent. A flag this tmux does not know expands to an empty string and is skipped —
 // an absent answer is "leave that mode alone", never "turn it off".
-// Focus events (?1004) have no flag of their own in tmux 3.8 (measured: `#{focus_flag}` expands
-// to nothing). `pane_private_modes` — the comma list of every DEC private mode that is on — does
-// carry it, and is the only source; older tmux does not have that variable either, in which case it
-// expands to nothing too and focus is simply left alone.
+// What each tmux can tell us, read from its format.c (not guessed, and checked by running 3.4 and
+// 3.8 against this file): `bracket_paste_flag` exists from tmux 3.7; `focus_flag` never existed;
+// `pane_private_modes` — the comma list of every DEC private mode that is on, the only carrier of
+// ?1004 — from 3.8. The mouse, cursor-key and keypad flags are in every tmux we run on. So on
+// ubuntu-latest's 3.4 and the Debian image's 3.3a, ?2004 and ?1004 are UNKNOWN and are not replayed.
+// That is safe for the thing the replay exists for: a multi-line paste no longer depends on what the
+// viewer knows, because the browser hands the text to the `paste` frame and `paste-buffer -p`
+// brackets it by what the PANE asked for (tmux tracks that itself, on every version).
 const MODE_FORMAT = ['alternate_on', 'cursor_flag', 'keypad_cursor_flag', 'keypad_flag', 'bracket_paste_flag',
   'focus_flag', 'mouse_standard_flag', 'mouse_button_flag', 'mouse_all_flag', 'mouse_sgr_flag', 'mouse_utf8_flag',
   'pane_private_modes'].map(f => `#{${f}}`).join(';');
