@@ -31,7 +31,7 @@ const crypto = require('node:crypto');
 
 const { findClaudeBin, cleanSessionName } = require('./claude-cli');
 const { agentsMdPreamble } = require('./agents-md');
-const { seedClaudeFirstRun, SKIP_BYPASS_WARNING_SETTINGS } = require('./claude-firstrun');
+const { seedClaudeFirstRun, SKIP_BYPASS_WARNING_SETTINGS, claudeProjectsDir } = require('./claude-firstrun');
 const runContinuation = require('./run-continuation');
 // ONE definition of the socket name, imported — never a second copy of the string.
 const { TMUX_SOCKET } = require('./terminal-bridge');
@@ -72,6 +72,10 @@ const ENGINE_REAPER_MIN_TICK_MS = 15000;
 // ─── Interactive-prompt watchdog (GitHub #20) ────────────────────────────────
 // How often the turn loop looks at the transcript and the pane.
 const POLL_MS = 1500;
+// A poll tick that arrives this much later than it was due means the PROCESS was not running —
+// a laptop asleep, a VM paused, a container frozen — not that the agent was quiet. tmux and the
+// pane carry on (or sit paused) on their own; this process's clock just jumped.
+const SUSPEND_GAP_MS = 30000;
 // Consecutive polls a prompt must stay on screen before the browser is told. One
 // frame can catch a half-drawn widget, or one the agent dismisses by itself.
 const AWAIT_CONFIRM_POLLS = 2;
@@ -496,11 +500,12 @@ function promptExcerpt(pane, maxLines = 14) {
     .filter(l => l.trim()).slice(-maxLines).join('\n').slice(0, 2000);
 }
 
-// Locate <cid>.jsonl under ~/.claude/projects/* — do NOT hand-encode the cwd→dirname
-// mapping (macOS realpath/encoding is non-trivial); scan subdirectories instead.
+// Locate <cid>.jsonl under <config dir>/projects/* — do NOT hand-encode the cwd→dirname
+// mapping (macOS realpath/encoding is non-trivial); scan subdirectories instead. The config
+// dir is the pane's own ($CLAUDE_CONFIG_DIR, else ~/.claude): the pane is pinned to it at spawn.
 function findTranscript(cid) {
   try {
-    const root = path.join(os.homedir(), '.claude', 'projects');
+    const root = claudeProjectsDir();
     if (!fs.existsSync(root)) return null;
     for (const dir of fs.readdirSync(root)) {
       const candidate = path.join(root, dir, cid + '.jsonl');
@@ -789,6 +794,18 @@ function openToolNames(open) {
 function quietNetVerdict({ sawOutput, quietPolls, graceP = 0, openTools = 0, netPolls = QUIET_NET_POLLS } = {}) {
   if (!sawOutput || !(quietPolls >= netPolls + graceP)) return 'wait';
   return openTools > 0 ? 'hold' : 'finish';
+}
+
+// How much of the time since the previous poll tick was this process being SUSPENDED rather
+// than waiting. The idle watchdog compares wall-clock times, so after a sleep the first tick
+// reads "10 min with no activity" over a turn whose transcript may be growing right now — and
+// ended a healthy turn as a timeout. A tick is due POLL_MS after the last; one later than that
+// by SUSPEND_GAP_MS is a suspension, and its whole overrun is shifted out of every clock the
+// loop keeps. A normal slow tick (a busy event loop, a slow tmux) stays well under the bound.
+// A clock stepped BACKWARDS yields 0: nothing is shifted, nothing is invented.
+function suspendedMs(prevTickAt, now, pollMs = POLL_MS, bound = SUSPEND_GAP_MS) {
+  const overrun = (Number(now) - Number(prevTickAt)) - pollMs;
+  return overrun > bound ? overrun : 0;
 }
 
 // A sentence for the user when the turn ended while background shells it started may still
@@ -1083,9 +1100,24 @@ async function runInteractiveSingle(params) {
     let exitReason = 'end_turn';      // which door the loop left through — the net below overrides it (#156)
     let lastBytesAt = start;          // last time the transcript grew — the chat's own notion of "silent" (#154)
     let lastAliveAt = 0;
+    let lastTickAt = Date.now();      // when the previous poll tick ran — see suspendedMs()
+    let suspendedTotalMs = 0;         // time this process was suspended during the turn; not the agent's silence
 
     while (true) {
       await sleep(POLL_MS);
+
+      // The process may have been suspended (laptop sleep) — take that time out of every clock
+      // below before any of them is read, or the idle watchdog fires on the first tick after
+      // waking. The transcript is read AFTER this, so a reply written meanwhile is still seen.
+      const tickNow = Date.now();
+      const lost = suspendedMs(lastTickAt, tickNow);
+      if (lost > 0) {
+        lastActivityAt += lost;
+        lastBytesAt += lost;
+        if (lastAliveAt) lastAliveAt += lost;
+        suspendedTotalMs += lost;
+      }
+      lastTickAt = tickNow;
 
       if (abortController?.signal?.aborted) {
         // Interrupt the turn, keep the tmux session alive
@@ -1104,7 +1136,7 @@ async function runInteractiveSingle(params) {
         wsSend({ type: 'error', error: `interactive engine timed out — no activity for ${mins} min (idle). Raise CLAUDE_IDLE_TIMEOUT_MS to allow longer silences.${held}${waiting}` });
         return { cid, completed: false, resultMeta: { durationMs: Date.now() - start, exitReason: 'idle_timeout' }, fullText, fullThinking, toolEvents };
       }
-      if (HARD_CAP_MS > 0 && Date.now() - start > HARD_CAP_MS) {
+      if (HARD_CAP_MS > 0 && Date.now() - start - suspendedTotalMs > HARD_CAP_MS) {
         const mins = Math.round(HARD_CAP_MS / 60000);
         wsSend({ type: 'error', error: `interactive engine timed out — exceeded hard cap of ${mins} min (CLAUDE_HARD_CAP_MS).` });
         return { cid, completed: false, resultMeta: { durationMs: Date.now() - start, exitReason: 'hard_cap' }, fullText, fullThinking, toolEvents };
@@ -1506,4 +1538,4 @@ function catchUpFromTranscript({ cid, startOffset = 0 } = {}) {
   return out;
 }
 
-module.exports = { trackToolCalls, openToolNames, quietNetVerdict, describeBackgroundForPane, describeQuietNetExit, QUIET_NET_POLLS, runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, tmuxName, listOrphanedDefaultSocketSessions, paneAwaitingInput, paneAwaitingSelection, promptOptions, answerPrompt, paneBusy, paneBusyReason, promptExcerpt, buildInteractiveCommand, tmuxLaunchCommand, ENGINE_IDLE_KILL_MS, listEngineSessions, engineSessionClients, engineSessionId, touchEngineSession, reapIdleEngineSessions, startEngineIdleReaper };
+module.exports = { suspendedMs, SUSPEND_GAP_MS, trackToolCalls, openToolNames, quietNetVerdict, describeBackgroundForPane, describeQuietNetExit, QUIET_NET_POLLS, runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, tmuxName, listOrphanedDefaultSocketSessions, paneAwaitingInput, paneAwaitingSelection, promptOptions, answerPrompt, paneBusy, paneBusyReason, promptExcerpt, buildInteractiveCommand, tmuxLaunchCommand, ENGINE_IDLE_KILL_MS, listEngineSessions, engineSessionClients, engineSessionId, touchEngineSession, reapIdleEngineSessions, startEngineIdleReaper };
