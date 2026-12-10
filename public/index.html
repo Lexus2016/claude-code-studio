@@ -556,7 +556,7 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
 .msg li > ul, .msg li > ol { margin-top: 3px; margin-bottom: 1px; }
 .msg code { background: rgba(110,118,129,.18); padding: 2px 6px; border-radius: 5px; font-family: var(--font-mono); font-size: 0.87em; color: #e6a77b; }
 .msg pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 9px; margin: 10px 0; overflow: hidden; }
-.msg pre .pre-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: var(--s3); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.msg pre .pre-header { user-select: none; -webkit-user-select: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: var(--s3); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
 .msg pre .pre-header .lang { font-family: var(--font-mono); color: var(--accent2); font-weight: 700; font-size: 12px; }
 .msg pre code { background: none; padding: 12px 14px; border-radius: 0; font-size: 0.87em; color: var(--text); display: block; overflow-x: auto; line-height: 1.65; }
 .msg a { color: var(--accent2); text-decoration: none; }
@@ -1648,6 +1648,8 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
   background: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm);
   cursor: pointer; transition: border-color .15s, background .15s; font-size: 14px; color: var(--text);
 }
+.ask-user-card .ask-key { flex-shrink: 0; min-width: 18px; height: 18px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; font: 600 11px/1 var(--font-mono); color: var(--muted); border: 1px solid var(--border); border-radius: 5px; background: var(--s3); }
+.ask-user-card .ask-opt.selected .ask-key { color: var(--accent2); border-color: var(--accent); }
 .ask-user-card .ask-opt:hover { border-color: var(--accent); background: rgba(124,106,239,.08); }
 .ask-user-card .ask-opt input[type="radio"],
 .ask-user-card .ask-opt input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; flex-shrink: 0; }
@@ -10669,7 +10671,7 @@ function renderAskUserCard(data) {
       for (let oi = 0; oi < q.options.length; oi++) {
         const lbl = _askOptLabel(q.options[oi]);
         const desc = _askOptDesc(q.options[oi]);
-        html += `<label class="ask-opt"><input type="${inputKind}" name="ask_${requestId}_${qi}" value="${escH(lbl)}">`;
+        html += `<label class="ask-opt"><input type="${inputKind}" name="ask_${requestId}_${qi}" value="${escH(lbl)}">${_askKeyHint(oi)}`;
         if (desc) {
           html += ` <span class="ask-opt-content"><span>${escH(lbl)}</span><span class="ask-opt-desc">${escH(desc)}</span></span>`;
         } else {
@@ -10769,6 +10771,9 @@ function renderAskUserCard(data) {
     }
   });
 
+  // The native radio group already moves with the arrow keys; keep the highlight in step with it.
+  card.addEventListener('change', () => _askSyncSelectedClass(card));
+
   msgsEl.appendChild(card);
   scrollBottom();
 
@@ -10796,6 +10801,73 @@ function renderAskUserCard(data) {
     card._askInterval = _askInterval;
   }
 }
+
+// ─── Answering a question from the keyboard ─────────────────────────────────────────────────
+// A digit chooses (or, on a multi-select page, toggles) that option; Enter submits from an option.
+// Pure parts first so they are testable; the DOM part is one small function.
+function _askKeyHint(oi) { return oi < 9 ? `<span class="ask-key" aria-hidden="true">${oi + 1}</span>` : ''; }
+// Which option does this key press choose, 0-based? null = not ours: a modifier, a key repeat and
+// an IME composition are never an answer ("1" typed to compose a CJK character must not pick one).
+function askDigitIndex(e) {
+  if (!e || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return null;
+  return typeof e.key === 'string' && /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : null;
+}
+// A radio or checkbox is a control, not a place to type — a digit pressed while one is focused is
+// exactly when the shortcut is wanted.
+function _askIsTextTarget(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return true;
+  return tag === 'INPUT' && !/^(radio|checkbox|button|submit)$/i.test(el.type || 'text');
+}
+function _askSyncSelectedClass(card) {
+  card.querySelectorAll('.ask-opt').forEach(o => { const i = o.querySelector('input'); o.classList.toggle('selected', !!(i && i.checked)); });
+  card.querySelectorAll('.ask-other-row').forEach(row => {
+    const rad = row.querySelector('.ask-other-radio');
+    row.classList.toggle('selected', !!(rad && rad.checked));
+  });
+}
+// Choose option `idx` on the card's active page. Returns false when there is no such option.
+function askChooseOption(card, idx) {
+  const page = card.querySelector('.ask-page.active') || card;
+  const opts = page.querySelectorAll('.ask-opt');
+  const opt = opts[idx];
+  const input = opt && opt.querySelector('input');
+  if (!input) return false;
+  const multi = input.type === 'checkbox';
+  const otherInput = page.querySelector('.ask-other-input');
+  if (multi) input.checked = !input.checked;
+  else {
+    opts.forEach(o => { const i = o.querySelector('input'); if (i) i.checked = false; });
+    input.checked = true;
+    const rad = page.querySelector('.ask-other-radio'); if (rad) rad.checked = false;
+    if (otherInput) otherInput.value = '';
+  }
+  _askSyncSelectedClass(page);
+  input.focus({ preventScroll: true });
+  return true;
+}
+function _askActiveCard() {
+  const cards = document.querySelectorAll('.ask-user-card:not(.ask-answered)');
+  return cards.length ? cards[cards.length - 1] : null;
+}
+document.addEventListener('keydown', e => {
+  const top = typeof modalStack !== 'undefined' && modalStack[modalStack.length - 1];
+  if (top && top.overlay && !top.overlay.classList.contains('hidden')) return;        // a dialog owns the keyboard
+  const card = _askActiveCard();
+  if (!card) return;
+  if (e.key === 'Enter' && !e.isComposing && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+    // Enter inside a text row is already wired to submit; here it is a CHOICE that has the focus.
+    if (!e.target || !card.contains(e.target) || _askIsTextTarget(e.target) || e.target.tagName === 'BUTTON') return;
+    if (!card.querySelector('.ask-opt input:checked, .ask-other-radio:checked')) return;   // nothing chosen yet: not a submit
+    e.preventDefault();
+    if (card.classList.contains('ask-tool-card')) submitAskTool(card.dataset.rid); else askUserSubmit(card.dataset.rid);
+    return;
+  }
+  const idx = askDigitIndex(e);
+  if (idx === null || _askIsTextTarget(e.target)) return;
+  if (askChooseOption(card, idx)) e.preventDefault();
+});
 
 // Collect answer from a single .ask-page element
 function _askCollectPageAnswer(page) {
@@ -10919,10 +10991,10 @@ function renderAskToolCard(data) {
 
   if (hasOptions) {
     html += '<div class="ask-options">';
-    for (const opt of options) {
+    for (const [oi, opt] of options.entries()) {
       const lbl = typeof opt === 'string' ? opt : (opt?.label || opt);
       const desc = (opt != null && typeof opt === 'object') ? (opt.description || '') : '';
-      html += `<label class="ask-opt"><input type="radio" name="ask_tool_${requestId}" value="${escH(lbl)}">`;
+      html += `<label class="ask-opt"><input type="radio" name="ask_tool_${requestId}" value="${escH(lbl)}">${_askKeyHint(oi)}`;
       if (desc) {
         html += ` <span class="ask-opt-content"><span>${escH(lbl)}</span><span class="ask-opt-desc">${escH(desc)}</span></span>`;
       } else {
@@ -10993,9 +11065,11 @@ function renderAskToolCard(data) {
   msgsEl.appendChild(card);
   scrollBottom();
 
-  // Focus input
+  // Focus: a text answer takes the caret; a CHOICE takes its first option, so the arrow keys move
+  // the choice natively and a digit is not typed into the free-text row (the old focus target).
   if (ta) ta.focus();
-  else if (otherInput) otherInput.focus();
+  else { const first = card.querySelector('.ask-opt input'); if (first) first.focus({ preventScroll: true }); else if (otherInput) otherInput.focus(); }
+  _askSyncSelectedClass(card);
 }
 
 function submitAskTool(requestId) {
@@ -11062,10 +11136,55 @@ function setPrompt(el) {
   if (inp) { inp.value = txt; inp.focus(); inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 120) + 'px'; }
 }
 
+// ─── Autoscroll: follow the stream until the reader walks away — and then at once ────────────
+// The chat used to detach only when a scroll EVENT ended more than 150 px from the bottom, so a
+// short scroll up (a wheel notch is ~100 px) read as "still following" and the next streamed
+// chunk pulled the page back down under the reader's hands. Detaching now follows the GESTURE
+// (wheel toward the past, a finger dragging down, PageUp/Home/ArrowUp, a grab of the scrollbar),
+// and re-attaching needs the reader to be back at the bottom. Pure, so the decision is testable.
+const AUTOSCROLL_DETACH_PX = 150;   // a scroll that ENDS this far up detaches whatever caused it (a jump, a find)
+const AUTOSCROLL_REATTACH_PX = 24;  // back within this of the bottom, we follow again
+const AUTOSCROLL_GESTURE_MS = 400;  // a gesture keeps counting while inertia / smooth scroll still emits events
+function autoscrollNext(fromBottom, wasAway, gestureActive) {
+  if (fromBottom <= AUTOSCROLL_REATTACH_PX) return false;      // at the bottom: follow, whatever the gesture
+  if (gestureActive || fromBottom > AUTOSCROLL_DETACH_PX) return true;
+  return !!wasAway;                                             // the band between: the last decision stands
+}
+// Is there anything above the viewport to read? Without this a wheel-up on a chat that does not
+// scroll would detach autoscroll for good: no scroll event ever comes to re-attach it.
+function autoscrollCanLeave(el) { return !!el && el.scrollTop > 0 && el.scrollHeight > el.clientHeight + 1; }
+
 const _scrollBtn = document.getElementById('scrollBtn');
+let _autoscrollGestureAt = -Infinity;
+// `userScrolled` is set HERE, synchronously, and not left to the scroll event: the browser fires
+// that a frame later, and a streamed chunk landing in between would call scrollBottom() with the
+// flag still false, put the page back where it was, and the reader's gesture would never produce
+// a scroll event at all. The scroll handler then undoes this if the gesture ended at the bottom.
+function _autoscrollGesture() {
+  if (!autoscrollCanLeave(msgsEl)) return;
+  _autoscrollGestureAt = performance.now();
+  userScrolled = true;
+}
+msgsEl.addEventListener('wheel', e => { if (e.deltaY < 0) _autoscrollGesture(); }, { passive: true });
+let _autoscrollTouchY = null;
+msgsEl.addEventListener('touchstart', e => { _autoscrollTouchY = e.touches && e.touches[0] ? e.touches[0].clientY : null; }, { passive: true });
+msgsEl.addEventListener('touchmove', e => {
+  const y = e.touches && e.touches[0] ? e.touches[0].clientY : null;
+  if (y !== null && _autoscrollTouchY !== null && y > _autoscrollTouchY + 2) _autoscrollGesture();   // finger down = reading up
+  _autoscrollTouchY = y;
+}, { passive: true });
+// Only the scrollbar itself is `msgsEl` as an event target (everything else is a child), so a
+// press there is a grab of the bar.
+msgsEl.addEventListener('pointerdown', e => { if (e.target === msgsEl) _autoscrollGesture(); }, { passive: true });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'PageUp' && e.key !== 'Home' && e.key !== 'ArrowUp') return;
+  const tg = e.target, tag = tg && tg.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+  _autoscrollGesture();
+}, { passive: true });
 msgsEl.addEventListener('scroll', () => {
   const fromBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight;
-  userScrolled = fromBottom > 150;
+  userScrolled = autoscrollNext(fromBottom, userScrolled, performance.now() - _autoscrollGestureAt < AUTOSCROLL_GESTURE_MS);
   if (_scrollBtn) {
     if (fromBottom > 300) _scrollBtn.classList.add('visible');
     else _scrollBtn.classList.remove('visible');
