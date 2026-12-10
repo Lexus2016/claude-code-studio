@@ -66,6 +66,22 @@ function claudeGlobalConfigPath(env = process.env) {
   return path.join(env.HOME || os.homedir(), '.claude.json');
 }
 
+/** The directory the CLI keeps its data in: `$CLAUDE_CONFIG_DIR` when set, `~/.claude`
+ *  otherwise. Transcripts live in `<dir>/projects/<encoded-cwd>/<session>.jsonl`. Read from
+ *  CLI 2.1.337's own code (its projects path is built from the same config home as
+ *  `.claude.json`), not guessed. Every reader of a transcript goes through here: a hardcoded
+ *  `~/.claude/projects` finds nothing the moment CLAUDE_CONFIG_DIR is set — the engine then
+ *  waits for a reply that is already on disk elsewhere and ends as "went idle" (9.0.0 plan, pack A.3).
+ *  Resolved to an absolute path, like the seed and the pane. */
+function claudeConfigDir(env = process.env) {
+  if (env.CLAUDE_CONFIG_DIR) return path.resolve(env.CLAUDE_CONFIG_DIR);
+  return path.join(env.HOME || os.homedir(), '.claude');
+}
+
+function claudeProjectsDir(env = process.env) {
+  return path.join(claudeConfigDir(env), 'projects');
+}
+
 function _real(p) {
   try { return fs.realpathSync.native(p); } catch { return path.resolve(p); }
 }
@@ -206,4 +222,4 @@ function _writeInPlace(target, dir) {
  *  deterministic (engine-spawn-cmd.test.js asserts the argv byte for byte). */
 const SKIP_BYPASS_WARNING_SETTINGS = '{"skipDangerousModePermissionPrompt":true}';
 
-module.exports = { claudeGlobalConfigPath, isTrusted, trustKeys, planFirstRunSeed, seedClaudeFirstRun, SKIP_BYPASS_WARNING_SETTINGS, _writeInPlace };
+module.exports = { claudeConfigDir, claudeProjectsDir, claudeGlobalConfigPath, isTrusted, trustKeys, planFirstRunSeed, seedClaudeFirstRun, SKIP_BYPASS_WARNING_SETTINGS, _writeInPlace };

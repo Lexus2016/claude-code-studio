@@ -133,6 +133,7 @@ const botsLogic = require('./bots');
 // instruction at all. One line stands in for "you were addressed with nothing else
 // to go on".
 const BARE_MENTION_PROMPT = "You were addressed directly with no other text — greet them and ask what they need, or continue naturally if there is relevant prior context in this conversation.";
+const { claudeProjectsDir } = require('./claude-firstrun');
 const { runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, tmuxName: interactiveTmuxName, listOrphanedDefaultSocketSessions, startEngineIdleReaper, answerPrompt: answerEnginePrompt } = require('./claude-interactive');
 // The prompt a subscription turn is blocked on, kept so a RELOADED page can be told (#130).
 const enginePrompts = require('./engine-prompts').createEnginePromptStore();
@@ -8282,8 +8283,7 @@ function cwdToCliProjectName(cwd) {
 // Returns concatenated thinking text or null if none found.
 function extractThinkingFromJsonl(claudeSessionId, workdir) {
   if (!claudeSessionId || !/^[a-f0-9-]+$/i.test(claudeSessionId)) return null;
-  const homeDir = os.homedir();
-  const projectDir = path.resolve(path.join(homeDir, '.claude', 'projects', cwdToCliProjectName(workdir)));
+  const projectDir = path.resolve(path.join(claudeProjectsDir(), cwdToCliProjectName(workdir)));
   const jsonlPath = path.resolve(path.join(projectDir, claudeSessionId + '.jsonl'));
   if (!jsonlPath.startsWith(projectDir)) return null;
   if (!fs.existsSync(jsonlPath)) return null;
@@ -8436,8 +8436,7 @@ function importCliTranscripts({ sessionIds, loadRaw, targetWorkdir }) {
 
 app.get('/api/sessions/cli-list', (req, res) => {
   const workdir = String(req.query.workdir || WORKDIR || '');
-  const homeDir = os.homedir();
-  const safeBase = path.resolve(path.join(homeDir, '.claude', 'projects'));
+  const safeBase = path.resolve(claudeProjectsDir());
   const projectPath = path.resolve(path.join(safeBase, cwdToCliProjectName(workdir)));
   if (!projectPath.startsWith(safeBase)) return res.status(400).json({ error: 'invalid workdir' });
   if (!fs.existsSync(projectPath)) return res.json({ sessions: [], projectPath });
@@ -8470,8 +8469,7 @@ app.post('/api/sessions/cli-import', (req, res) => {
   const { sessionIds, workdir } = req.body || {};
   if (!Array.isArray(sessionIds) || sessionIds.length === 0) return res.status(400).json({ error: 'no sessionIds' });
   const targetWorkdir = String(workdir || WORKDIR || '');
-  const homeDir = os.homedir();
-  const safeBase = path.resolve(path.join(homeDir, '.claude', 'projects'));
+  const safeBase = path.resolve(claudeProjectsDir());
   const projectPath = path.resolve(path.join(safeBase, cwdToCliProjectName(targetWorkdir)));
   if (!projectPath.startsWith(safeBase)) return res.status(400).json({ error: 'invalid workdir' });
 
@@ -8765,8 +8763,7 @@ app.post('/api/sessions/cli-import-remote', async (req, res) => {
 // reads thinking from the corresponding JSONL, and inserts them.
 app.post('/api/sessions/enrich-thinking', (req, res) => {
   const workdir = String(req.body?.workdir || WORKDIR || '');
-  const homeDir = os.homedir();
-  const safeBase = path.resolve(path.join(homeDir, '.claude', 'projects'));
+  const safeBase = path.resolve(claudeProjectsDir());
   const projectPath = path.resolve(path.join(safeBase, cwdToCliProjectName(workdir)));
   if (!projectPath.startsWith(safeBase)) return res.status(400).json({ error: 'invalid workdir' });
 
