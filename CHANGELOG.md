@@ -1,5 +1,138 @@
 # Changelog
 
+## 9.0.0
+
+### The chat shows the whole turn: the words, the calls between them, what they changed and what failed
+
+The major number is earned by two changes, not by anything that breaks. The stored chat model grew:
+a turn now remembers where in its text each tool call happened, and an Edit or a Write keeps up to
+32 KB of its input instead of 500 characters. And the Homebrew cask is retired from the release
+process. Old chats render exactly as before; that was checked against a sanitised copy of a real
+11 261-message database, and the release was rehearsed against a copy of a real `config.json` as well
+(no setting changed, the file was not rewritten). Upgrading needs nothing: three nullable columns are
+added to `messages` on the first start and no existing row is touched.
+
+#### The turn as it happened
+
+- **A turn with tool calls is drawn as a timeline.** The answer's paragraphs with a collapsed group of
+  calls between them (`Commands: 3 · Edits: 1`, a tick when the group finished), live and after a
+  reload, built from one function so the two cannot disagree. The live bubble is updated, not rebuilt:
+  a group you opened stays open and a finished paragraph is not redrawn at every tick. Copy, reply,
+  fork and the in-chat search skip the groups, so "Commands: 14" never lands in what you copy.
+  A chat from before 9.0, a turn where some call has no recorded position and a multi-agent or bot
+  turn keep the counters bar they had.
+- **A group says what failed.** `Errors: 2` after the counts, `⚠` instead of the tick, and a failed
+  row says `failed` and shows the line that says why (`Exit code 2 — make: *** [all] Error 1`).
+  A failure is always said in words, never by colour alone. **Output of a call that worked is kept
+  nowhere**; for a failed one only its first line is stored with the call, and it goes into the JSON
+  export. Until now the studio stored no tool output at all.
+- **An opened Edit, MultiEdit or Write shows a diff card** instead of pretty-printed JSON, and an
+  opened group says `Files: 3 · +12 −4 · Written: 1`. A Write is shown as lines written, not as a diff
+  against a file nobody saved; a call that failed says `Not applied`; a row stored before 9.0 keeps its
+  raw text.
+- **Edit, MultiEdit and Write keep up to 32 KB of their input** as valid JSON (500 characters before,
+  cut in the middle of a string). Every other tool keeps exactly what it kept. **The database and the
+  JSON export grow** by what the calls carried; measured on one machine's transcripts, 99.7% of such
+  inputs now fit whole.
+- **Not in 9.0:** a reload in the middle of a turn still shows none of that turn's calls until it
+  ends, and multi-agent and bot turns have no timeline.
+
+#### Review before Merge
+
+- **Review changes** in the session bar's git chip shows what the chat's branch changes against the
+  default branch (files, `+x −y`, the diff) and whether merging it would conflict, before Merge is
+  pressed. The conflict check needs git 2.38 or newer; with an older git, or when the check itself
+  fails, the dialog says "Conflict check unavailable" and Merge behaves as before: "could not check" is
+  never shown as "no conflicts". Large diffs are capped and the cap is announced. It reads commits
+  only; it changes nothing in the project. Chat only: the Kanban board has no review, and "resolve
+  with the agent" is not part of this release.
+
+#### Telling you what waits for you
+
+- **A tab shows when its chat is waiting for you** (an orange dot, in words for a screen reader) before
+  it shows that the chat is working, and **the page title counts waiting chats**: `(2) My project`.
+- **A background tab can raise a desktop notification** when a chat finishes, fails or needs an answer.
+  It is opt-in (a switch whose state is written out), the permission is asked only from your click, it
+  is never raised while you are looking at the page, and it carries the chat's name, never a word the
+  model wrote. It is hidden on a plain-http LAN address, where the browser offers no permission.
+  **Behaviour change:** the rate-limit alert used to ask for the permission by itself and then show its
+  notification whatever you had chosen; it now goes through the same switch.
+- **Activity says which chat waits** (`waiting for you`: a question, or a prompt in the Subscription
+  engine) and **Go to… (Ctrl/Cmd+K) finds this project's chats** and is driven from the keyboard.
+
+#### Sending, scrolling, answering
+
+- **A queued message can be sent now.** The ⚡ on a queued bubble promotes it to a clarification of the
+  running turn instead of waiting for the turn to end; it is refused for a remote (SSH) chat, which
+  cannot take one, and the message is not lost when it is.
+- **Autoscroll follows your hand, not a distance.** One wheel notch up while an answer streams used to
+  be pulled straight back; now the page stays where you put it and re-attaches when you reach the
+  bottom. **Behaviour change** for anyone used to the old pull.
+- **Question cards answer to the keyboard:** a digit 1–9 chooses that option, Enter submits; never
+  while you are typing in a text field. A code block's header is no longer selected with the code.
+- **The composer stays above the on-screen keyboard** on a phone (#164).
+- **The subscription usage chip is always shown** for the API engine (`5h 43% · 7d 12%`) instead of
+  only after a warning threshold (#157).
+
+#### The Subscription engine and the terminal pane
+
+- **A silent command no longer ends a turn.** A foreground command that prints nothing used to look
+  like a finished turn after ~18 s; the transcript says the call is still open and the turn now waits for
+  it. A quiet turn says it is still working, and the `done` frame names why a turn ended (#156, #154).
+- **A finished turn no longer reads busy for ten minutes** (#143); **a reloaded page is told about a
+  prompt the turn is still waiting on** (#144); **a numbered draft in a named chat is not a permission
+  prompt** (#147); **a prompt's options are buttons on the banner**, one click being the whole answer (#148).
+- **A suspended laptop is not a quiet agent**, and transcripts are read from `CLAUDE_CONFIG_DIR` when
+  it is set (#169).
+- **A viewer that fell behind is repainted** instead of left with a hole in the screen, a late viewer is
+  told the terminal modes tmux can report, and **a multi-line paste is bracketed by what the pane
+  asked for**, so a pasted block is no longer submitted line by line (#172). `Copy last lines` copies
+  the pane without a selection, and the paste chord no longer pastes twice (#153).
+- **The live pane keeps its history and its place across a refresh** (#152), and **an unsent composer
+  draft survives opening the pane** (#155).
+
+#### Tasks, worktrees and git
+
+- **A task whose worktree holds unmerged work asks before it is deleted**, on both the Kanban and
+  Schedule screens (they used to show a raw error and keep the card), and **finished tasks can be
+  cleaned up in one action** that never discards unmerged work: such a card comes back for a Merge or
+  Delete decision (#160).
+- **A task that depends on another starts on the code that dependency produced** (#171).
+- **Every git call has a time budget**, so a hung git (a hook waiting on the network, a stale lock)
+  can no longer freeze the whole studio (#170).
+
+#### For integrators
+
+- **A token-authenticated MCP surface for outside agents** (`mcp-ccs.js`, `/api/external/v1/*`):
+  list projects and tasks, create, read and cancel a task. Tokens are separate from the login, shown
+  once, stored hashed, scoped `read` or `full`, and revocable (`node scripts/api-token.js`) (#150).
+- **WebSocket frames are additive.** New: `tool_result`, `engine_alive`, `queue_send_now` and its
+  result; a `tool` frame may carry `id`. A page that does not know one ignores it. New endpoints:
+  `GET /api/sessions/:id/tool-inputs` (bounded, scoped to the session's own tool rows) and
+  `GET /api/sessions/:id/git-review`.
+
+#### Release process
+
+- **The Homebrew cask is retired.** `npm run release:mac` now ends at the upload, so a failure after a
+  public release can no longer be reported as a failed release. Someone who still runs
+  `brew upgrade --cask claude-code-studio` lands on 8.1.0, a signed build with the in-app updater, and
+  updates itself from there.
+
+#### Upgrading
+
+- Nothing to do. On the first start `messages` gains `text_at`, `tool_error` and `tool_brief`
+  (nullable, `ALTER TABLE`, no row rewritten); every existing row keeps `NULL`, which renders as it did.
+- Chats that already exist keep their 500-character tool rows. Only new calls store more.
+- `config.json` and `.env` are not touched.
+
+#### Not in 9.0
+
+Host-agnostic links to a pull request, merge request or issue (a label like `#123` or `!77` from the
+URL) were cut from this release; authenticated importers (issues into Kanban through `gh` / `glab`)
+wait for a real request. Also deferred: "resolve with the agent" and a review on the Kanban board,
+hooks as the Subscription engine's state signal, full-text search over messages, and a
+background-command chip.
+
 ## 8.1.0
 
 ### Copy and find in the terminal pane, task prompts that keep their ending

@@ -87,7 +87,7 @@ conflicts"; the prediction is checked against the real merge in a test on real r
 "resolve with the agent" (a new execution path in its own worktree) and the same review on the Kanban board (a separate
 page; the single-file rule forbids sharing the code).
 
-**N — attention: done** (this PR). Three signals, all fed by state that already existed. **The page title** says
+**N — attention: done** (#183). Three signals, all fed by state that already existed. **The page title** says
 `(N) Project` while N chats wait for an answer — only waiting (`tab.done` stays set until the next turn, so counting
 it would never return to zero) and with one writer. **An OS notification** while the page is not being looked at
 (hidden, or another window has the focus) when a turn finishes, fails, or needs an answer; it carries a fixed title and
@@ -122,6 +122,28 @@ and Hebrew need plural forms for "14 commands" and the label-then-number form ne
 background-command chip (our debt counter means "launched, not read", not "still running" — it would state
 something untrue), a host and folder line under the composer, inline thumbnails of attached images.
 
+**Homebrew cask — retired (#182).** `npm run release:mac` ends at the upload, so a failure after a public release
+can no longer be reported as a failed release. A user who still runs `brew upgrade --cask` lands on 8.1.0, a signed
+build with the in-app updater, and updates itself from there (checked against the live cask and the 8.1.0 / 8.0.1
+release assets). The `disable!` line in the TAP repository is a push to another repo and waits for the owner's go.
+
+**H — cut from 9.0.0, decided 2026-12-10.** The plan called it droppable first, and it is the one item nothing in the
+release depends on: it would add a column and a UI surface and a URL-parsing surface at the end of a release whose
+point is the persisted chat model, and nobody asked for it. It moves to 9.x with its design intact (label from the URL
+shape, no authentication, no tokens, no provider API). The CHANGELOG says so under "Not in 9.0".
+
+**Release-candidate checks (2026-12-10).** (1) **Upgrade rehearsal, both halves.** A sanitised copy of the real
+`chats.db` (11 261 messages) AND a copy of the real `config.json` (26 KB, three MCP servers, Telegram configured,
+nine external agents) were booted on `v8.1.0` and on `main`, with a scratch `HOME`, `SESSION_TTL_DAYS=36500`, every
+MCP server and Telegram switched off in the COPY (a server on an unsanitised copy would run expiry and the task queue
+against the owner's real repositories). The Settings catalog is identical row by row — 46 rows, 10 set by the real file,
+the only difference being the port I chose per run — the config file is byte-identical before and after (the
+config/.env migration did not rewrite it), the MCP list, slash commands, external agents and the chat-defaults chain
+load, and the database gained exactly three nullable columns (`text_at`, `tool_error`, `tool_brief`) with all 11 261
+old rows `NULL`, `integrity_check` ok, WAL kept. (2) **Packaging:** the new top-level modules ship — Electron packs
+`**/*` minus an exclusion list, the Dockerfile does `COPY . .` — no dependency changed since 8.1.0, every new module
+loads from a clean tree, and `mcp-ccs.js` requires only built-ins, as it claims. (3) CI of `main` after each merge.
+
 ## In scope, in this order
 
 | # | Item | Size | Source | Notes |
@@ -131,7 +153,7 @@ something untrue), a host and folder line under the composer, inline thumbnails 
 | R | **Review before merge** | M | analysis 6, 8 (9 optional) | A diff view before Merge, sharing the renderer with T4; `merge-tree` conflict detection and "resolve with the agent" in its own worktree (today `mergeBranch` does `merge --abort`). `.worktreeinclude` and setup hooks (9) only if time allows. |
 | N | **Attention** | S–M | analysis 11, A.1 | System notifications for a finished turn and a needed answer; a counter in `document.title`; an Activity row for "waiting" (needs server state: `/api/activity` knows nothing about `input_needed`). The tab dot is done (#168). |
 | U | **Small UI wins** | S each | chat section B | Autoscroll detaches at 150 px and ignores wheel/touch, so a short scroll-up while streaming is pulled back (✔); digits 1–9 and arrows on question cards with the `isComposing`/`repeat`/editable guards; `.pre-header` without `user-select:none`; three CSS variables for width, code size and contrast. |
-| H | **Host-agnostic reference links** — droppable | M | decision, 2026-12-10 | Attach a PR/MR/issue URL to a chat or task; label it `#123` / `!77` from the URL shape (GitHub, GitLab, Bitbucket, Gitea). **No authentication, no tokens, no provider APIs.** First item cut if the schedule slips. |
+| H | **Host-agnostic reference links** — **CUT from 9.0.0 (2026-12-10)** | M | decision, 2026-12-10 | Attach a PR/MR/issue URL to a chat or task; label it `#123` / `!77` from the URL shape (GitHub, GitLab, Bitbucket, Gitea). **No authentication, no tokens, no provider APIs.** First item cut if the schedule slips. |
 
 ## Deferred to 9.x
 
@@ -185,9 +207,37 @@ named in the PR, not hidden.
    `userData`) against the new code; old chats render unchanged and new tool inputs store. **The
    `chats.db` half is done for T1, T2a and T2b** on a sanitised snapshot of the real database (11 261
    messages; the longest chat is 787 rows): the three heaviest chats render byte-identical to `main`. The
-   `config.json` half is still to do once, against the release candidate.
+   `config.json` half is done too, against the release candidate (see "Release-candidate checks" above).
 3. `CHANGELOG.md` 9.0.0 section and the `> **v9.0.0** —` line in all three READMEs, committed
-   first — `scripts/release.js` refuses a dirty tree. The notes state what is *not* breaking.
+   first — `scripts/release.js` refuses a dirty tree. The notes state what is *not* breaking. **Done in the
+   release-notes PR.**
 4. **Explicit go from the owner**, then `npm run release 9.0.0` (bump, tag, push → GitHub Release;
    CI builds Windows and Linux), then `npm run release:mac` on the Mac with the certificate.
    macOS is never built in CI.
+
+## Scorecard (the "10/10", item by item)
+
+Each PR body carries its own table with the evidence behind every line. A criterion that does not apply to the
+change is marked n/a there and is not counted; a criterion that applies and is only partly met is named.
+
+| Item | PR | Applicable criteria met | What is stated as not done |
+|---|---|---|---|
+| T2b the turn as a timeline | #177 | 10 of 10 | a reload mid-turn shows none of that turn's calls; agent and bot turns have no timeline |
+| T3a what a call answered (server) | #178 | 10 of 10 | the engine's catch-up parse stays NULL; multi-agent and bots stay NULL |
+| T3b errors in a group (page) | #179 | 10 of 10 | no automated RTL test (checked by eye in Hebrew); the counters bar shows no errors |
+| T4 diff cards | #180 | 10 of 10 | no line numbers, no word-level diff, no "copy diff" |
+| R review before merge | #181 | 9 of 9 (criterion 5 n/a) | chat only; "resolve with the agent" and the Kanban review go to 9.x |
+| Homebrew cask retired | #182 | 6 of 7 (4, 5, 7 n/a) | **criterion 3 is partial and cannot be closed before the release:** the full path notarize → verify → upload needs the Developer ID certificate and the notarytool profile; the script's own gate (nothing uploads until `spctl` says `Notarized Developer ID`) is what runs at the real release |
+| N attention | #183 | 9 of 9 (criterion 5 n/a) | no counter for finished-but-unread replies; the notification never names the question; Kanban and Schedule have no title counter |
+
+The earlier merges (#169–#176: pack A, T1, T2a, U, Q) were made before this written rubric existed; their bodies list
+their evidence instead of a table. Read against it afterwards, each has a mutation-checked test, the real-process and
+real-browser checks that applied to it (T1 and T2a also the real-data fingerprint), the documentation updated in the
+same PR and CI green on both Node versions; U names U4 as not built on purpose and Q names "Send all", a queue panel and
+the background-command chip. One thing in that group had no check of its own: T1 (#173) changed the live tool panel so
+a row's detail is built when the row is first opened, and that was covered by the render of old chats on real data, not by
+a browser run aimed at it.
+
+**What this does not claim:** that nothing is wrong. Two limits are inherent rather than skipped: the macOS notarization
+path can only be exercised by the release itself, and a reload in the middle of a turn cannot show calls that the live path
+still owns.
