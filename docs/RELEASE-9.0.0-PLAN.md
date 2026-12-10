@@ -47,7 +47,11 @@ failed six checks on CI that passed on a 3.8 laptop), and **a report's `✔` is 
 
 **T — in progress.** T1 (the one door for a tool call, 32 KB for Edit/MultiEdit/Write) is merged
 (#173). **T2a** (`messages.text_at`: each tool row remembers where in the turn's text it happened,
-on every single-text path) is in its PR; the next step, T2b, reads it back and builds the timeline. Facts it established for T2–T4: `getMsgsLite` already blanks `content` for tool rows, so a
+on every single-text path) is merged (#174); T2b reads it back and builds the timeline.
+
+**U — in progress.** U1 (autoscroll follows the gesture), U2 (digits and Enter on question cards) and
+U3 (`.pre-header` not selectable) are in their PR. **U4 (three CSS variables) is not built, on purpose:**
+nothing would set them, so they would be inert; a setting that feeds them is its own item. Facts it established for T2–T4: `getMsgsLite` already blanks `content` for tool rows, so a
 bigger cap costs opening a chat nothing, but a diff card after a reload needs a lazy per-row fetch;
 the CLI-transcript import stored tool input with no cap at all; and the real data is overwhelmingly
 tool calls — the longest local chat is 787 rows, 785 of them tool calls, and renders as TWO bubbles
