@@ -277,6 +277,84 @@ function cursorSeq(name) {
   return Buffer.from(`\x1b[${y + 1};${x + 1}H`, 'latin1');   // CUP is 1-based
 }
 
+// ── Terminal modes ───────────────────────────────────────────────────────────
+// `capture-pane` carries the screen's TEXT and colours and nothing about the terminal's MODES.
+// A program sets those once, at startup — Claude Code turns on bracketed paste (?2004) and focus
+// events (?1004) the moment it launches — and a viewer that attaches later never saw it happen.
+// Its xterm then pastes a multi-line block as bare lines, each newline an Enter: the TUI submits
+// the first line and the rest arrive as separate messages. The old note here said "the agent's
+// next redraw fixes those"; a redraw repaints cells, it does not re-send ?2004h.
+// tmux KNOWS every one of these (it is the terminal emulator in between), so they are read from
+// it and re-sent. A flag this tmux does not know expands to an empty string and is skipped —
+// an absent answer is "leave that mode alone", never "turn it off".
+// Focus events (?1004) have no flag of their own in tmux 3.8 (measured: `#{focus_flag}` expands
+// to nothing). `pane_private_modes` — the comma list of every DEC private mode that is on — does
+// carry it, and is the only source; older tmux does not have that variable either, in which case it
+// expands to nothing too and focus is simply left alone.
+const MODE_FORMAT = ['alternate_on', 'cursor_flag', 'keypad_cursor_flag', 'keypad_flag', 'bracket_paste_flag',
+  'focus_flag', 'mouse_standard_flag', 'mouse_button_flag', 'mouse_all_flag', 'mouse_sgr_flag', 'mouse_utf8_flag',
+  'pane_private_modes'].map(f => `#{${f}}`).join(';');
+const MODE_KEYS = ['alt', 'cursor', 'appCursor', 'appKeypad', 'bracketedPaste', 'focus', 'mouseX10', 'mouseButton', 'mouseAny', 'mouseSgr', 'mouseUtf8'];
+
+// What tmux says the pane's modes are: { alt, cursor, ... } with true / false / null (unknown),
+// or null when tmux cannot answer at all. `target` is a session name or a pane id.
+function paneModes(target) {
+  const r = tmux(['display-message', '-p', '-t', target, MODE_FORMAT]);
+  if (r.status !== 0) return null;
+  const parts = String(r.stdout || '').trim().split(';');
+  if (parts.length !== MODE_KEYS.length + 1) return null;
+  const out = {};
+  MODE_KEYS.forEach((k, i) => { out[k] = parts[i] === '1' ? true : parts[i] === '0' ? false : null; });
+  // A non-empty list is an answer (the defaults autowrap and cursor are always on in it); an empty
+  // one means this tmux does not have the variable.
+  const priv = parts[MODE_KEYS.length].split(',').map(v => parseInt(v, 10)).filter(Number.isFinite);
+  if (out.focus === null && priv.length) out.focus = priv.includes(1004);
+  return out;
+}
+
+// The escapes that put a viewer's terminal into `modes`. Pure.
+//   before — must precede the repaint: switching to the alternate screen CLEARS it, so it has to
+//            happen first or it erases what was just painted. Always normalises to the normal
+//            buffer first, so the result is the same whether the viewer was in either one.
+//   after  — everything else: cursor visibility, key and paste modes, mouse tracking.
+// `composited` (a split window drawn by the server) skips the alternate screen and the cursor:
+// the frame is positioned absolutely and carries its own cursor, so only the modes that change
+// what the viewer SENDS matter there.
+// Mouse: tracking levels are exclusive (1003 > 1002 > 1000), so everything is reset and the one
+// tmux reports is set; the encodings (1006 SGR, 1005 UTF-8) are independent flags.
+function modeSequences(modes, { composited = false } = {}) {
+  if (!modes) return { before: '', after: '' };
+  const set = (n, on) => `\x1b[?${n}${on ? 'h' : 'l'}`;
+  let before = '', after = '';
+  if (!composited && modes.alt !== null && modes.alt !== undefined) before += set(1049, false) + (modes.alt ? set(1049, true) : '');
+  if (!composited && modes.cursor !== null && modes.cursor !== undefined) after += set(25, modes.cursor);
+  if (modes.appCursor !== null && modes.appCursor !== undefined) after += set(1, modes.appCursor);
+  if (modes.appKeypad !== null && modes.appKeypad !== undefined) after += modes.appKeypad ? '\x1b=' : '\x1b>';
+  if (modes.bracketedPaste !== null && modes.bracketedPaste !== undefined) after += set(2004, modes.bracketedPaste);
+  if (modes.focus !== null && modes.focus !== undefined) after += set(1004, modes.focus);
+  const level = modes.mouseAny ? 1003 : modes.mouseButton ? 1002 : modes.mouseX10 ? 1000 : null;
+  if (modes.mouseAny !== null || modes.mouseButton !== null || modes.mouseX10 !== null) {
+    after += set(1000, false) + set(1002, false) + set(1003, false) + (level ? set(level, true) : '');
+  }
+  if (modes.mouseSgr !== null && modes.mouseSgr !== undefined) after += set(1006, modes.mouseSgr);
+  if (modes.mouseUtf8 !== null && modes.mouseUtf8 !== undefined) after += set(1005, modes.mouseUtf8);
+  return { before, after };
+}
+
+// The whole replay for a viewer: modes that must come first, a cleared screen, the visible text,
+// the cursor, then the remaining modes. null when the pane cannot be captured.
+function replayBytes(name, historyLines = 0) {
+  const screen = captureScreen(name, historyLines);
+  if (!screen) return null;
+  const m = modeSequences(paneModes(name));
+  return Buffer.concat([
+    Buffer.from(m.before + '\x1b[0m\x1b[H\x1b[2J', 'latin1'),
+    screen,
+    cursorSeq(name) || Buffer.alloc(0),
+    Buffer.from(m.after, 'latin1'),
+  ]);
+}
+
 // Attach a control-mode client.
 //
 // Bootstrap sequencing. Control mode replays nothing from before the attach, so the
@@ -414,9 +492,7 @@ function attach({ name, cols, rows, onData, onExit, onGeometry, resizeOnAttach =
     if (split && !compositing) { compositing = true; prevRows = new Map(); wantFull = true; }
     else if (!split && compositing) {
       compositing = false; prevRows = new Map();
-      const screen = captureScreen(name);
-      const cur = cursorSeq(name);
-      if (screen) emit(Buffer.concat([Buffer.from('\x1b[H\x1b[2J', 'latin1'), screen, cur || Buffer.alloc(0)]));
+      emit(replayBytes(name));
     }
     if (announce && onGeometry) {
       // The WINDOW, not the pane. The browser sizes its xterm to this and the composed
@@ -602,14 +678,12 @@ function attach({ name, cols, rows, onData, onExit, onGeometry, resizeOnAttach =
     if (panes.length > 1) {
       compositing = true; prevRows = new Map();
       if (onGeometry) { try { onGeometry({ cols: win.cols, rows: win.rows, panes: panes.length, composited: true }); } catch {} }
+      // The viewer types into the PRIMARY pane, so that pane's input modes are the ones to mirror.
+      if (bp) emit(Buffer.from(modeSequences(paneModes(bp.id), { composited: true }).after, 'latin1'));
       scheduleRepaint(true);
       return;
     }
-    const screen = captureScreen(name, historyLines);   // synchronous — see the bootstrap note above
-    if (screen) {
-      const cur = cursorSeq(name);
-      emit(Buffer.concat([Buffer.from('\x1b[H\x1b[2J', 'latin1'), screen, cur || Buffer.alloc(0)]));
-    }
+    emit(replayBytes(name, historyLines));   // synchronous — see the bootstrap note above
     if (onGeometry) { try { onGeometry({ cols: win.cols, rows: win.rows, panes: panes.length || 1, composited: false }); } catch {} }
   }, 150);
 
@@ -622,6 +696,24 @@ function attach({ name, cols, rows, onData, onExit, onGeometry, resizeOnAttach =
     // prove BOTH exit reports have had their chance before asserting onExit fired
     // exactly once). Nothing in the server writes to it.
     pid: p.pid,
+    // Repaint the whole viewer from tmux's own copy of the screen, modes included. Used after
+    // output was DROPPED for a viewer that fell behind: the stream is stateful (cursor moves,
+    // colours, mode switches), so a gap leaves the screen wrong until something redraws it, and a
+    // TUI that only redraws what changed never does. True when a repaint was issued.
+    resync() {
+      if (exited || !booted) return false;
+      if (compositing) {
+        prevRows = new Map();
+        const bp = composite.primaryPane(panes);
+        if (bp) emit(Buffer.from(modeSequences(paneModes(bp.id), { composited: true }).after, 'latin1'));
+        scheduleRepaint(true);
+        return true;
+      }
+      const bytes = replayBytes(name);
+      if (!bytes) return false;
+      emit(bytes);
+      return true;
+    },
     close() {
       if (repaintTimer) { clearTimeout(repaintTimer); repaintTimer = null; }
       compositing = false;
@@ -713,5 +805,5 @@ module.exports = {
   TMUX_SOCKET, tmuxAvailable, hasSession, sessionInfo, paneHash, cursorSeq,
   listTerminalSessions, ensureSession, attach, detachClients,
   setWindowSizeManual, paneSize, paneGeometry, paneCount, paneActiveId, paneLayout,
-  captureScreen, captureArgs, BOOTSTRAP_HISTORY_LINES, decodeOutputPayload, saveScrollback, killSession,
+  captureScreen, captureArgs, paneModes, modeSequences, replayBytes, BOOTSTRAP_HISTORY_LINES, decodeOutputPayload, saveScrollback, killSession,
 };

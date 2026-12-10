@@ -317,6 +317,77 @@ const screenHas = (name, s) => String(bridge.captureScreen(name) || '').includes
     bridge.killSession(hname);
   }
 
+  // ── Terminal MODES survive a re-attach (9.0.0 plan, pack A item 13) ────────────────────────
+  // capture-pane carries text and colours, never modes. Claude Code turns bracketed paste (?2004)
+  // and focus events (?1004) on once, at startup, so a viewer that attaches later never saw it and
+  // pasted a multi-line block as bare lines — each newline an Enter, the TUI submitting the first
+  // line. tmux knows every mode; the bridge now reads them and re-sends them.
+  {
+    const mname = 'ccsterm-itest-modes';
+    bridge.killSession(mname);
+    bridge.ensureSession({
+      name: mname, workdir: '/tmp',
+      // Set BEFORE any viewer exists: exactly the order a real agent runs in.
+      launchCommand: `sh -c "printf '\\033[?2004h\\033[?1004h\\033[?1000h\\033[?1006h\\033[?1h'; echo MODES-ARE-SET; sleep 60"`,
+    });
+    await waitFor(() => screenHas(mname, 'MODES-ARE-SET'));
+    const modes = bridge.paneModes(mname);
+    check('tmux reports the modes the program set before anyone attached',
+      modes && [modes.bracketedPaste, modes.focus, modes.mouseX10, modes.mouseSgr, modes.appCursor], [true, true, true, true, true]);
+
+    let rep = Buffer.alloc(0);
+    const hm = bridge.attach({ name: mname, cols: 80, rows: 24, onData: d => { rep = Buffer.concat([rep, d]); }, onExit: () => {} });
+    await waitFor(() => rep.toString('latin1').includes('MODES-ARE-SET'));
+    await waitFor(() => rep.toString('latin1').includes('\x1b[?2004h'));
+    const text = rep.toString('latin1');
+    check('a viewer that attaches LATER is told bracketed paste is on', text.includes('\x1b[?2004h'), true);
+    check('…and focus events, mouse tracking with its SGR encoding, and application cursor keys',
+      ['\x1b[?1004h', '\x1b[?1000h', '\x1b[?1006h', '\x1b[?1h'].map(x => text.includes(x)), [true, true, true, true]);
+    check('mouse tracking is reset before the one level tmux reports is set (levels are exclusive)',
+      text.indexOf('\x1b[?1003l') >= 0 && text.indexOf('\x1b[?1000l') < text.indexOf('\x1b[?1000h'), true);
+    check('the modes that need no repaint-ordering follow the screen text',
+      text.indexOf('MODES-ARE-SET') < text.indexOf('\x1b[?2004h'), true);
+
+    // resync(): a viewer that had output dropped is repainted from tmux's copy, modes included.
+    rep = Buffer.alloc(0);
+    check('resync() issues a repaint', hm.resync(), true);
+    await waitFor(() => rep.toString('latin1').includes('\x1b[?2004h') && rep.toString('latin1').includes('MODES-ARE-SET'));
+    const again = rep.toString('latin1');
+    check('…a full one: cleared screen, the text again, the modes again',
+      [again.includes('\x1b[2J'), again.includes('MODES-ARE-SET'), again.includes('\x1b[?2004h')], [true, true, true]);
+    hm.close();
+    bridge.killSession(mname);
+
+    // The alternate screen has to be entered BEFORE the repaint: entering it clears it.
+    const aname = 'ccsterm-itest-alt';
+    bridge.killSession(aname);
+    bridge.ensureSession({ name: aname, workdir: '/tmp', launchCommand: `sh -c "printf '\\033[?1049h'; echo ALT-SCREEN-TEXT; sleep 60"` });
+    await waitFor(() => screenHas(aname, 'ALT-SCREEN-TEXT'));
+    let altBuf = Buffer.alloc(0);
+    const ha = bridge.attach({ name: aname, cols: 80, rows: 24, onData: d => { altBuf = Buffer.concat([altBuf, d]); }, onExit: () => {} });
+    await waitFor(() => altBuf.toString('latin1').includes('ALT-SCREEN-TEXT'));
+    const at = altBuf.toString('latin1');
+    check('a pane on the alternate screen: the viewer is switched to it BEFORE the text is painted',
+      [at.includes('\x1b[?1049h'), at.indexOf('\x1b[?1049h') < at.indexOf('ALT-SCREEN-TEXT')], [true, true]);
+    ha.close();
+    bridge.killSession(aname);
+
+    // And an ordinary pane gets the OFF state spelled out, so a reused xterm cannot keep a stale one.
+    const pname = 'ccsterm-itest-plain';
+    bridge.killSession(pname);
+    bridge.ensureSession({ name: pname, workdir: '/tmp', launchCommand: `sh -c "echo PLAIN-PANE; sleep 60"` });
+    await waitFor(() => screenHas(pname, 'PLAIN-PANE'));
+    let plain = Buffer.alloc(0);
+    const hp = bridge.attach({ name: pname, cols: 80, rows: 24, onData: d => { plain = Buffer.concat([plain, d]); }, onExit: () => {} });
+    await waitFor(() => plain.toString('latin1').includes('PLAIN-PANE'));
+    await waitFor(() => plain.toString('latin1').includes('\x1b[?2004l'));
+    const pt = plain.toString('latin1');
+    check('a pane with no modes set is told so: paste/mouse/focus off, never on',
+      [pt.includes('\x1b[?2004l'), pt.includes('\x1b[?2004h'), pt.includes('\x1b[?1000h'), pt.includes('\x1b[?1049h')], [true, false, false, false]);
+    hp.close();
+    bridge.killSession(pname);
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
