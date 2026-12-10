@@ -10,7 +10,7 @@
 //   1  "AAA first" · Write · "BBB second" · Edit, Bash · "CCC third"
 //   2  Bash · "only after a call"            (a call BEFORE any text -> offset 0)
 //   3  "plain"                               (no calls: the flat body, nothing to draw)
-//   4  (T3b) "DDD before" · Bash FAILS · Edit ok · ask_user FAILS (a HIDDEN tool) · Read never answered · "EEE after"
+//   4  (T3b) "DDD before" · Bash FAILS · Edit ok · ask_user FAILS (a HIDDEN tool, by its real `mcp___ccs_ask_user__ask_user` name) · Read never answered · "EEE after"
 //      — the group's `Errors: N` must be the same live and after a reload: 1 (the Bash). The hidden tool's
 //      failure is stored but was never shown live, so it is part of neither; the unanswered Read is unknown,
 //      not failed.
@@ -71,7 +71,7 @@ const TURNS = [
   [{ text: 'DDD before' },
     { tool: 'Bash', input: { command: 'ls /nope' }, result: { isError: true, content: 'Exit code 2\nls: /nope: No such file or directory' } },
     { tool: 'Edit', input: { file_path: '/b.js', old_string: 'a', new_string: 'b' }, result: { isError: false, content: 'ok' } },
-    { tool: 'ask_user', input: { question: 'q?' }, result: { isError: true, content: 'declined' } },
+    { tool: 'mcp___ccs_ask_user__ask_user', input: { question: 'q?' }, result: { isError: true, content: 'declined' } },   // the name the CLI REALLY sends
     { tool: 'Read', input: { file_path: '/c.js' } },
     { text: 'EEE after' }],
 ];
@@ -188,7 +188,7 @@ function reloadStructures(messages) {
   return out;
 }
 // the page's list of tools the server stores and never shows (read from the page, below, and pinned to the server's)
-const HIDDEN_TOOLS = new Set(['ask_user', 'notify_user', 'set_ui_state', 'check_user_messages']);
+const HIDDEN_TOOLS = require('../tool-input').HIDDEN_TOOLS;
 // a group is its call names and how many are KNOWN to have failed (what the head says)
 const shape = segs => segs.map(s => (s.calls ? { calls: s.calls.map(c => c.tool || c.name), errors: s.calls.filter(c => c.err === true).length } : { text: s.text.trim() }));
 
@@ -211,14 +211,14 @@ const shape = segs => segs.map(s => (s.calls ? { calls: s.calls.map(c => c.tool 
   check('live: a tool frame keeps the CLI id, and a tool_result frame lands on the call with that id',
     [html.includes("useId: d.id || null, tool: d.tool || 'tool'"), html.includes('ts._toolLog.find(c => c && c.useId === d.id)'), html.includes('e.err = d.isError === true;')], [true, true, true]);
   check('reload: tool_error 1 / 0 / unknown becomes failed / fine / unknown, and a hidden tool is not a call',
-    [html.includes('err: raw[j].tool_error === 1 ? true : raw[j].tool_error === 0 ? false : null'), html.includes('if (_HIDDEN_TOOLS.has(tn)) continue;')], [true, true]);
+    [html.includes('err: raw[j].tool_error === 1 ? true : raw[j].tool_error === 0 ? false : null'), html.includes('const _hid = _HIDDEN_TOOLS.has(tn);') && html.includes('if (_hid) continue;')], [true, true]);
   {
     // the page's list of hidden tools is the server's: a name added on one side only makes a call count on one side only
     const page = /const _HIDDEN_TOOLS = new Set\(\[([^\]]*)\]\)/.exec(html);
     const names = page ? page[1].split(',').map(x => x.trim().replace(/^'|'$/g, '')).sort() : [];
-    const srvSites = serverSrc.match(/name === 'ask_user' \|\| name === 'notify_user' \|\| name === 'set_ui_state' \|\| name === 'check_user_messages'/g) || [];
-    check('the hidden-tool list on the page equals the one on the two chat paths of the server',
-      [names, srvSites.length], [[...HIDDEN_TOOLS].sort(), 2]);
+    const srvSites = serverSrc.match(/toolInput\.isHiddenTool\(/g) || [];
+    check('the hidden-tool list on the page equals the server\'s (tool-input.js), and every streamed path of the server asks it',
+      [names, srvSites.length], [[...HIDDEN_TOOLS].sort(), 5]);
   }
   // ── write order: a reload can only attach a tool row that was saved BEFORE the turn's text row ──
   // The scan walks back from the text row and stops at the first row that is not an own tool row (a
@@ -329,7 +329,7 @@ const shape = segs => segs.map(s => (s.calls ? { calls: s.calls.map(c => c.tool 
     [['Write', 9], ['Edit', 21], ['Bash', 21], ['Bash', 0]]);
   check('the load says whether each call failed (1), answered (0) or is unknown (null) — and ships no preview, which comes with the lazy read',
     [toolMsgs.slice(4).map(m => [m.tool_name, m.tool_error]), toolMsgs.some(m => 'tool_brief' in m), toolMsgs.slice(0, 4).map(m => m.tool_error)],
-    [[['Bash', 1], ['Edit', 0], ['ask_user', 1], ['Read', null]], false, [null, null, null, null]]);
+    [[['Bash', 1], ['Edit', 0], ['mcp___ccs_ask_user__ask_user', 1], ['Read', null]], false, [null, null, null, null]]);
 
   console.log('\n— GET /api/sessions/:id/tool-inputs —');
   const db = new Database(path.join(APP_DIR, 'data', 'chats.db'), { readonly: true, fileMustExist: true });

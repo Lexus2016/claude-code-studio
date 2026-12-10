@@ -2327,7 +2327,7 @@ async function startTask(task) {
             broadcastToSession(sessionId, { type: 'text', text: t, tabId: sessionId });
           })
           .onTool((name, inp, useId) => {
-            const shown = name !== 'ask_user' && name !== 'notify_user' && name !== 'set_ui_state';
+            const shown = !toolInput.isHiddenTool(name);
             noteToolCall(toolCalls, useId, addToolRow(sessionId, name, inp, null, fullText.length), shown);
             if (shown) {
               const _id = toolInput.cleanToolUseId(useId);
@@ -4422,7 +4422,7 @@ async function runCliSingle(p) {
         // Before the MCP early-return: a background launch is a fact about the run,
         // not about how this particular tool is rendered.
         runContinuation.applyBackgroundTool(bgState, name, inp);
-        if (name === 'ask_user' || name === 'notify_user' || name === 'set_ui_state' || name === 'check_user_messages') {
+        if (toolInput.isHiddenTool(name)) {
           noteToolCall(toolCalls, useId, addToolRow(sessionId, name, inp, null, fullText.length), false);
           return;
         }
@@ -4800,7 +4800,7 @@ async function runSshSingle(p) {
       .onThinking(t => { fullThinking += t; log.info('[THINKING-DIAG-SSH] onThinking fired', { len: t.length, totalLen: fullThinking.length, sessionId }); ws.send(JSON.stringify({ type:'thinking', text:t, ...(tabId ? { tabId } : {}) })); })
       .onTool((name, inp, useId) => {
         runContinuation.applyBackgroundTool(bgState, name, inp);
-        if (name === 'ask_user' || name === 'notify_user' || name === 'set_ui_state' || name === 'check_user_messages') {
+        if (toolInput.isHiddenTool(name)) {
           noteToolCall(toolCalls, useId, addToolRow(sessionId, name, inp, null, fullText.length), false);
           return;
         }
@@ -5487,7 +5487,7 @@ async function runBotTurns(p, { bots, prompt, rosterBots }) {
           try { ws.send(JSON.stringify({ type: 'text', text: t, agent: bot.id, ...(tabId ? { tabId } : {}) })); } catch {}
         })
         .onTool((n, i) => {
-          if (n !== 'ask_user' && n !== 'notify_user' && n !== 'set_ui_state') {
+          if (!toolInput.isHiddenTool(n)) {
             try { ws.send(JSON.stringify(toolFrame(n, i, { agent: bot.id, ...(tabId ? { tabId } : {}) }))); } catch {}
           }
           addToolRow(sessionId, n, i, bot.id);
@@ -5774,7 +5774,7 @@ async function runMultiAgent(p) {
             sessionId: agentSessionId, model, maxTurns:agentTurnCap, systemPrompt:agentSp, mcpServers, allowedTools:agentTools, abortController, forkSession: agentFork, effort,
             extraEnv: agentInterruptEnv, extraSettings: agentInterruptSettings })
             .onText(t => { agentText+=t; { const _cb = (chatBuffers.get(sessionId) || '') + t; chatBuffers.set(sessionId, _cb.length > MAX_CHAT_BUFFER ? _cb.slice(-MAX_CHAT_BUFFER) : _cb); } try { ws.send(JSON.stringify({ type:'text', text:t, agent:agent.id, ...(tabId ? { tabId } : {}) })); } catch {} })
-            .onTool((n,i) => { if (n !== 'ask_user' && n !== 'notify_user' && n !== 'set_ui_state') { try { ws.send(JSON.stringify(toolFrame(n, i, { agent: agent.id, ...(tabId ? { tabId } : {}) }))); } catch {} } addToolRow(sessionId, n, i, agent.id); })
+            .onTool((n,i) => { if (!toolInput.isHiddenTool(n)) { try { ws.send(JSON.stringify(toolFrame(n, i, { agent: agent.id, ...(tabId ? { tabId } : {}) }))); } catch {} } addToolRow(sessionId, n, i, agent.id); })
             .onResult(r => { agentResult = r; })
             .onSessionId(sid => { agentSessionId = sid; agentOwnsSession = true; }) // LOCAL — never the orchestrator's
             .onError(err => { agentErrored = true; try { ws.send(JSON.stringify({ type:'agent_status', agent:agent.id, status:`❌ ${err.substring(0,200)}`, ...(tabId ? { tabId } : {}) })); } catch {} _res(); })

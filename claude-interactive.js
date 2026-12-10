@@ -33,7 +33,7 @@ const { findClaudeBin, cleanSessionName } = require('./claude-cli');
 const { agentsMdPreamble } = require('./agents-md');
 const { seedClaudeFirstRun, SKIP_BYPASS_WARNING_SETTINGS, claudeProjectsDir } = require('./claude-firstrun');
 const runContinuation = require('./run-continuation');
-const { toolRowContent, toolFrameInput, toolResultsOf, toolResultFrame, cleanToolUseId } = require('./tool-input');
+const { toolRowContent, toolFrameInput, toolResultsOf, toolResultFrame, cleanToolUseId, isHiddenTool } = require('./tool-input');
 // ONE definition of the socket name, imported — never a second copy of the string.
 const { TMUX_SOCKET } = require('./terminal-bridge');
 
@@ -1187,7 +1187,8 @@ async function runInteractiveSingle(params) {
             for (const r of toolResultsOf(rec)) {
               const ev = toolEventById.get(r.id);
               if (ev) { ev.isError = r.isError; ev.brief = r.brief; }
-              wsSend(toolResultFrame(r));
+              // The studio's own helper tools are stored (a reload hides them by name) but neither shown nor answered on the wire.
+              if (!(ev && isHiddenTool(ev.name))) wsSend(toolResultFrame(r));
             }
             if (rec.type !== 'assistant') continue;
             const blocks = rec.message?.content;
@@ -1213,7 +1214,7 @@ async function runInteractiveSingle(params) {
                   if (useId) toolEventById.set(useId, ev);
                   runContinuation.applyBackgroundTool(bgState, block.name, block.input);
                   sawOutput = true;
-                  wsSend({ type: 'tool', tool: block.name, input: toolFrameInput(block.name, block.input || {}), ...(useId ? { id: useId } : {}) });
+                  if (!isHiddenTool(block.name)) wsSend({ type: 'tool', tool: block.name, input: toolFrameInput(block.name, block.input || {}), ...(useId ? { id: useId } : {}) });
                 }
               }
             }
