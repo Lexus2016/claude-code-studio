@@ -9297,6 +9297,23 @@ app.get('/api/sessions/:id/git-status', (req, res) => {
   if (!session) return res.status(404).json({ error: 'not found' });
   res.json({ status: getUnitGitStatus(session) });
 });
+// The merge review (release 9.0.0, track R): what the branch changes against the default branch, and whether
+// merging it would conflict. Read-only. The directory, the branch and the base come from the session's own row —
+// never from the request, so there is no path or ref for a caller to choose. A review the page cannot trust is
+// not sent: a failed read is an error, and a conflict check that could not run says `unknown`, never `clean`.
+app.get('/api/sessions/:id/git-review', (req, res) => {
+  const session = stmts.getSession.get(req.params.id);
+  if (!session) return res.status(404).json({ error: 'not found' });
+  if (!session.git_root || !session.workdir || !session.git_branch) return res.status(400).json({ error: 'session is not worktree-isolated' });
+  try {
+    const defaultBranch = WM.getDefaultBranch(session.git_root);
+    const diff = WM.reviewDiff({ projectDir: session.git_root, defaultBranch, branch: session.git_branch });
+    const check = WM.mergeCheck({ projectDir: session.git_root, defaultBranch, branch: session.git_branch });
+    res.json({ branch: session.git_branch, base: defaultBranch, ...diff, check, status: getUnitGitStatus(session) });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
 app.post('/api/sessions/:id/git-commit', (req, res) => {
   const session = stmts.getSession.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'not found' });

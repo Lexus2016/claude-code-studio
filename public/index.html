@@ -3158,6 +3158,22 @@ summary::-webkit-details-marker { display:none; }
 .workspace-location-text { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; color:var(--muted); }
 .workspace-location kbd { color:var(--muted); font-size:10px; padding-inline-start:10px; }
 .workspace-jump { width:min(560px,95vw); max-height:80dvh; }
+.gr-modal { width:min(960px,96vw); max-height:90vh; max-height:90dvh; display:flex; flex-direction:column; }
+.gr-body { padding:4px 18px 12px; overflow:auto; min-height:0; flex:1; }
+.gr-top { font-family:var(--mono,monospace); font-size:12px; color:var(--muted); word-break:break-all; margin-bottom:8px; }
+.gr-check { display:flex; flex-direction:column; gap:4px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; font-size:13px; font-weight:600; }
+.gr-check.clean { border-color:var(--green); }
+.gr-check.conflict { border-color:var(--red); }
+.gr-check ul { margin:2px 0 0; padding-inline-start:18px; font-family:var(--mono,monospace); font-size:12px; font-weight:400; word-break:break-all; }
+.gr-note { font-size:12px; color:var(--muted); margin:4px 0; font-weight:400; }
+.gr-sum { font-size:13px; font-weight:600; margin:8px 0 6px; }
+.gr-file { border:1px solid var(--border); border-radius:8px; margin:6px 0; overflow:hidden; }
+.gr-file-head { display:flex; gap:10px; align-items:center; width:100%; padding:7px 10px; background:var(--s3); border:none; color:var(--text); font:inherit; font-size:12px; text-align:start; cursor:pointer; }
+.gr-path { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--mono,monospace); }
+.gr-status, .gr-stat { flex-shrink:0; color:var(--muted); }
+.gr-detail { overflow-x:auto; font-family:var(--mono,monospace); font-size:12px; }
+.gr-hunk { padding:3px 10px; color:var(--muted); background:rgba(139,148,158,.08); font-size:11px; white-space:pre; }
+.gr-detail .gr-note { padding:6px 10px; margin:0; }
 #workspaceJumpSearch { margin:16px; padding:12px; font:inherit; font-size:15px; background:var(--bg); border:1px solid var(--border); border-radius:9px; color:var(--text); }
 .workspace-jump-results { padding:0 10px 12px; overflow-y:auto; min-height:0; }
 .workspace-jump-results button { display:flex; width:100%; padding:12px; margin:2px 0; background:transparent; border:1px solid transparent; border-radius:8px; color:var(--text); text-align:start; font:inherit; font-size:14px; cursor:pointer; }
@@ -3786,6 +3802,7 @@ summary::-webkit-details-marker { display:none; }
       <div id="sessBarGitMenu" class="export-menu" style="display:none;">
         <div id="sessBarGitBranchName" style="padding:6px 10px 2px;font-family:monospace;font-size:10px;color:var(--muted);word-break:break-all;"></div>
         <button type="button" class="export-menu-opt" id="sessBarGitCommitOpt" onclick="gitChipCommit()" data-i18n="git.commit">Commit changes</button>
+        <button type="button" class="export-menu-opt" id="sessBarGitReviewOpt" onclick="gitChipReview()" data-i18n="gr.review">Review changes</button>
         <button type="button" class="export-menu-opt" id="sessBarGitMergeOpt" onclick="gitChipMerge()" data-i18n="git.merge">Merge into main</button>
       </div>
     </div>
@@ -3997,6 +4014,18 @@ summary::-webkit-details-marker { display:none; }
     <div class="modal-hdr"><h2 id="workspaceJumpTitle" data-i18n="focus.find">Go to…</h2><button class="modal-close" onclick="closeWorkspaceJump()" data-i18n-aria="cfg.close" aria-label="Close">×</button></div>
     <input type="search" id="workspaceJumpSearch" data-i18n-ph="focus.search" data-i18n-aria="focus.search" placeholder="Find a page, tool, project or chat…" aria-label="Find a page, tool, project or chat" autocomplete="off" aria-controls="workspaceJumpResults" oninput="renderWorkspaceJump(this.value)" onkeydown="workspaceJumpKey(event)">
     <div id="workspaceJumpResults" class="workspace-jump-results" role="listbox" data-i18n-aria="focus.search" aria-label="Find a page, tool, project or chat"></div>
+  </div>
+</div>
+
+<!-- Merge review (9.0.0, R): what this chat's branch changes, and whether merging it would conflict -->
+<div class="modal-overlay hidden" id="gitReviewModal" aria-hidden="true" onclick="if(event.target===this)closeGitReview()">
+  <div class="modal gr-modal" role="dialog" aria-modal="true" aria-labelledby="gitReviewTitle" tabindex="-1">
+    <div class="modal-hdr"><h2 id="gitReviewTitle" data-i18n="gr.title">Review before merge</h2><button class="modal-close" onclick="closeGitReview()" data-i18n-aria="cfg.close" aria-label="Close">×</button></div>
+    <div id="gitReviewBody" class="gr-body" aria-live="polite"></div>
+    <div class="modal-footer">
+      <button class="bg" onclick="closeGitReview()" data-i18n="cfg.close">Close</button>
+      <button class="bp" id="gitReviewMerge" onclick="gitReviewMerge()" data-i18n="git.merge">Merge into main</button>
+    </div>
   </div>
 </div>
 
@@ -5359,7 +5388,7 @@ const TRANSLATIONS = {
     'attach.file':'Додати файл (📎)',
     'drop.title':'Відпустіть, щоб прикріпити',
     'drop.hint':'Зображення та файли буде додано до повідомлення',
-    'tg.cmd':'Команди','tg.read':'Читання','tg.edit':'Зміни','tg.mcp':'Інтеграції','tg.other':'Інше','tg.err':'Помилки','tg.failed':'помилка','df.files':'Файли','df.written':'Записано','df.lines':'Рядки','df.more':'Ще рядків','df.trimmed':'Решта цієї зміни не збережена','df.all':'Усі входження','df.notapplied':'Не застосовано','queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
+    'tg.cmd':'Команди','tg.read':'Читання','tg.edit':'Зміни','tg.mcp':'Інтеграції','tg.other':'Інше','tg.err':'Помилки','tg.failed':'помилка','df.files':'Файли','df.written':'Записано','df.lines':'Рядки','df.more':'Ще рядків','df.trimmed':'Решта цієї зміни не збережена','df.all':'Усі входження','df.notapplied':'Не застосовано','gr.review':'Переглянути зміни','gr.title':'Перегляд перед злиттям','gr.loading':'Читаю гілку…','gr.failed':'Не вдалося прочитати гілку','gr.retry':'Спробувати ще раз','gr.nochanges':'Зливати нічого: у цій гілці немає змін відносно основної.','gr.clean':'Конфліктів немає','gr.conflict':'Конфлікти','gr.unknown':'Перевірка конфліктів недоступна','gr.mergenote':'Злиття зараз буде відхилено, а чат позначено як конфліктний.','gr.dirty':'Незбережені зміни в цей перегляд не входять. Спочатку збережіть їх (коміт).','gr.binary':'Двійковий файл','gr.omitted':'Не показано: перегляд обмежений.','gr.cut':'Решту цього файлу не прочитано','gr.filesmore':'Файлів не показано','gr.rowscut':'Перегляд показує початок кожного файлу; підсумки враховують усе.','gr.s.added':'Додано','gr.s.deleted':'Видалено','gr.s.modified':'Змінено','gr.s.mode':'Змінено права','gr.against':'проти','queue.now':'Зараз','queue.now.title':'Не чекати кінця ходу — передати це повідомлення як уточнення просто зараз','queue.now.unsupported':'Віддалений запуск не приймає уточнень посеред ходу — повідомлення лишилося в черзі','queue.label':'У черзі','queue.edit.title':'Редагувати повідомлення','queue.del.title':'Видалити з черги',
     'interrupt.label':'Відправити як:','interrupt.stream':'📩 Уточнити поточне','interrupt.queue':'📝 Нове завдання (черга)',
     'interrupt.pill.clarify':'Уточнити','interrupt.pill.queue':'Черга','interrupt.pill.clarify.tip':'Натисніть щоб переключити на режим черги','interrupt.pill.queue.tip':'Натисніть щоб переключити на режим уточнення',
     'interrupt.queued':'Уточнення надіслано','interrupt.delivered':'Доставлено до Claude','interrupt.expired':'Завдання завершено',
@@ -5820,7 +5849,7 @@ const TRANSLATIONS = {
     'attach.file':'Attach file (📎)',
     'drop.title':'Drop to attach',
     'drop.hint':'Images and files will be added to your message',
-    'tg.cmd':'Commands','tg.read':'Reads','tg.edit':'Edits','tg.mcp':'Integrations','tg.other':'Other','tg.err':'Errors','tg.failed':'failed','df.files':'Files','df.written':'Written','df.lines':'Lines','df.more':'More lines','df.trimmed':'The rest of this change was not stored','df.all':'All occurrences','df.notapplied':'Not applied','queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
+    'tg.cmd':'Commands','tg.read':'Reads','tg.edit':'Edits','tg.mcp':'Integrations','tg.other':'Other','tg.err':'Errors','tg.failed':'failed','df.files':'Files','df.written':'Written','df.lines':'Lines','df.more':'More lines','df.trimmed':'The rest of this change was not stored','df.all':'All occurrences','df.notapplied':'Not applied','gr.review':'Review changes','gr.title':'Review before merge','gr.loading':'Reading the branch…','gr.failed':'Could not read the branch','gr.retry':'Try again','gr.nochanges':'Nothing to merge: this branch has no changes against the main one.','gr.clean':'No conflicts','gr.conflict':'Conflicts','gr.unknown':'Conflict check unavailable','gr.mergenote':'Merging now would be refused and the chat flagged as conflicted.','gr.dirty':'Uncommitted changes are not part of this review. Commit them first to include them.','gr.binary':'Binary file','gr.omitted':'Not shown: the review is limited.','gr.cut':'The rest of this file was not read','gr.filesmore':'Files not listed','gr.rowscut':'The review shows the start of each file; the totals count everything.','gr.s.added':'Added','gr.s.deleted':'Deleted','gr.s.modified':'Modified','gr.s.mode':'Mode changed','gr.against':'against','queue.now':'Now','queue.now.title':'Do not wait for the turn to end — send this message as a clarification right now','queue.now.unsupported':'A remote run cannot take a mid-turn clarification — the message stays in the queue','queue.label':'In queue','queue.edit.title':'Edit message','queue.del.title':'Remove from queue',
     'interrupt.label':'Send as:','interrupt.stream':'📩 Clarify current','interrupt.queue':'📝 New task (queue)',
     'interrupt.pill.clarify':'Clarify','interrupt.pill.queue':'Queue','interrupt.pill.clarify.tip':'Click to switch to queue mode','interrupt.pill.queue.tip':'Click to switch to clarify mode',
     'interrupt.queued':'Clarification sent','interrupt.delivered':'Delivered to Claude','interrupt.expired':'Task ended',
@@ -6281,7 +6310,7 @@ const TRANSLATIONS = {
     'attach.file':'Прикрепить файл (📎)',
     'drop.title':'Отпустите, чтобы прикрепить',
     'drop.hint':'Изображения и файлы будут добавлены к сообщению',
-    'tg.cmd':'Команды','tg.read':'Чтение','tg.edit':'Правки','tg.mcp':'Интеграции','tg.other':'Прочее','tg.err':'Ошибки','tg.failed':'ошибка','df.files':'Файлы','df.written':'Записано','df.lines':'Строки','df.more':'Ещё строк','df.trimmed':'Остальная часть этого изменения не сохранена','df.all':'Все вхождения','df.notapplied':'Не применено','queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
+    'tg.cmd':'Команды','tg.read':'Чтение','tg.edit':'Правки','tg.mcp':'Интеграции','tg.other':'Прочее','tg.err':'Ошибки','tg.failed':'ошибка','df.files':'Файлы','df.written':'Записано','df.lines':'Строки','df.more':'Ещё строк','df.trimmed':'Остальная часть этого изменения не сохранена','df.all':'Все вхождения','df.notapplied':'Не применено','gr.review':'Просмотреть изменения','gr.title':'Просмотр перед слиянием','gr.loading':'Читаю ветку…','gr.failed':'Не удалось прочитать ветку','gr.retry':'Повторить','gr.nochanges':'Сливать нечего: в этой ветке нет изменений относительно основной.','gr.clean':'Конфликтов нет','gr.conflict':'Конфликты','gr.unknown':'Проверка конфликтов недоступна','gr.mergenote':'Слияние сейчас будет отклонено, а чат помечен как конфликтный.','gr.dirty':'Несохранённые изменения в этот просмотр не входят. Сначала сохраните их (коммит).','gr.binary':'Двоичный файл','gr.omitted':'Не показано: просмотр ограничен.','gr.cut':'Остальная часть этого файла не прочитана','gr.filesmore':'Файлов не показано','gr.rowscut':'Просмотр показывает начало каждого файла; итоги учитывают всё.','gr.s.added':'Добавлен','gr.s.deleted':'Удалён','gr.s.modified':'Изменён','gr.s.mode':'Изменены права','gr.against':'против','queue.now':'Сейчас','queue.now.title':'Не ждать конца хода — передать это сообщение как уточнение прямо сейчас','queue.now.unsupported':'Удалённый запуск не принимает уточнения посреди хода — сообщение осталось в очереди','queue.label':'В очереди','queue.edit.title':'Редактировать сообщение','queue.del.title':'Удалить из очереди',
     'interrupt.label':'Отправить как:','interrupt.stream':'📩 Уточнить текущее','interrupt.queue':'📝 Новая задача (очередь)',
     'interrupt.pill.clarify':'Уточнить','interrupt.pill.queue':'Очередь','interrupt.pill.clarify.tip':'Нажмите чтобы переключить на режим очереди','interrupt.pill.queue.tip':'Нажмите чтобы переключить на режим уточнения',
     'interrupt.queued':'Уточнение отправлено','interrupt.delivered':'Доставлено в Claude','interrupt.expired':'Задание завершено',
@@ -6710,7 +6739,7 @@ const TRANSLATIONS = {
     "editor.opened":"Ouvert dans {{editor}}",
     "editor.hint":"Si rien ne s’est ouvert, {{editor}} n’est pas installé sur cette machine (un projet distant nécessite aussi l’extension Remote-SSH).",
     "editor.failed":"Impossible d’ouvrir dans {{editor}}","chip.remove":"Retirer","attach.file":"Joindre un fichier (📎)",
-    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","tg.cmd":"Commandes","tg.read":"Lectures","tg.edit":"Modifications","tg.mcp":"Intégrations","tg.other":"Autres","tg.err":"Erreurs","tg.failed":"échec","df.files":"Fichiers","df.written":"Écrit","df.lines":"Lignes","df.more":"Lignes en plus","df.trimmed":"Le reste de ce changement n’a pas été enregistré","df.all":"Toutes les occurrences","df.notapplied":"Non appliqué","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
+    "drop.title":"Déposez pour joindre","drop.hint":"Les images et fichiers seront ajoutés à votre message","tg.cmd":"Commandes","tg.read":"Lectures","tg.edit":"Modifications","tg.mcp":"Intégrations","tg.other":"Autres","tg.err":"Erreurs","tg.failed":"échec","df.files":"Fichiers","df.written":"Écrit","df.lines":"Lignes","df.more":"Lignes en plus","df.trimmed":"Le reste de ce changement n’a pas été enregistré","df.all":"Toutes les occurrences","df.notapplied":"Non appliqué","gr.review":"Examiner les changements","gr.title":"Revue avant fusion","gr.loading":"Lecture de la branche…","gr.failed":"Impossible de lire la branche","gr.retry":"Réessayer","gr.nochanges":"Rien à fusionner : cette branche n'a aucun changement par rapport à la branche principale.","gr.clean":"Aucun conflit","gr.conflict":"Conflits","gr.unknown":"Vérification des conflits indisponible","gr.mergenote":"La fusion serait refusée maintenant et la discussion marquée en conflit.","gr.dirty":"Les changements non validés ne font pas partie de cette revue. Validez-les d'abord (commit).","gr.binary":"Fichier binaire","gr.omitted":"Non affiché : la revue est limitée.","gr.cut":"Le reste de ce fichier n'a pas été lu","gr.filesmore":"Fichiers non listés","gr.rowscut":"La revue montre le début de chaque fichier ; les totaux comptent tout.","gr.s.added":"Ajouté","gr.s.deleted":"Supprimé","gr.s.modified":"Modifié","gr.s.mode":"Droits modifiés","gr.against":"contre","queue.now":"Maintenant","queue.now.title":"Ne pas attendre la fin du tour — envoyer ce message comme précision tout de suite","queue.now.unsupported":"Une exécution distante n'accepte pas de précision en cours de tour — le message reste dans la file","queue.label":"En file d'attente","queue.edit.title":"Modifier le message",
     "queue.del.title":"Retirer de la file","interrupt.label":"Envoyer comme :","interrupt.stream":"📩 Clarifier en cours","interrupt.queue":"📝 Nouvelle tâche (file d'attente)",
     "interrupt.pill.clarify":"Clarifier","interrupt.pill.queue":"File d'attente","interrupt.pill.clarify.tip":"Cliquez pour passer en mode file d'attente",
     "interrupt.pill.queue.tip":"Cliquez pour passer en mode clarification","interrupt.queued":"Clarification envoyée","interrupt.delivered":"Remis à Claude","interrupt.expired":"Tâche terminée",
@@ -7069,7 +7098,7 @@ const TRANSLATIONS = {
     "editor.opened":"נפתח ב־{{editor}}",
     "editor.hint":"אם דבר לא נפתח — {{editor}} אינו מותקן במחשב הזה (פרויקט מרוחק דורש גם את התוסף Remote-SSH).",
     "editor.failed":"לא ניתן לפתוח ב־{{editor}}","chip.remove":"הסרה","attach.file":"צירוף קובץ (📎)","drop.title":"שחררו כאן לצירוף",
-    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","tg.cmd":"פקודות","tg.read":"קריאות","tg.edit":"עריכות","tg.mcp":"אינטגרציות","tg.other":"אחר","tg.err":"שגיאות","tg.failed":"נכשל","df.files":"קבצים","df.written":"נכתב","df.lines":"שורות","df.more":"עוד שורות","df.trimmed":"שאר השינוי לא נשמר","df.all":"כל המופעים","df.notapplied":"לא הוחל","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
+    "drop.hint":"תמונות וקבצים יתווספו להודעה שלכם","tg.cmd":"פקודות","tg.read":"קריאות","tg.edit":"עריכות","tg.mcp":"אינטגרציות","tg.other":"אחר","tg.err":"שגיאות","tg.failed":"נכשל","df.files":"קבצים","df.written":"נכתב","df.lines":"שורות","df.more":"עוד שורות","df.trimmed":"שאר השינוי לא נשמר","df.all":"כל המופעים","df.notapplied":"לא הוחל","gr.review":"סקירת שינויים","gr.title":"סקירה לפני מיזוג","gr.loading":"קורא את הענף…","gr.failed":"לא ניתן לקרוא את הענף","gr.retry":"נסה שוב","gr.nochanges":"אין מה למזג: בענף הזה אין שינויים ביחס לענף הראשי.","gr.clean":"אין התנגשויות","gr.conflict":"התנגשויות","gr.unknown":"בדיקת ההתנגשויות אינה זמינה","gr.mergenote":"מיזוג עכשיו יידחה והשיחה תסומן כמתנגשת.","gr.dirty":"שינויים שלא נשמרו אינם חלק מהסקירה. שמרו אותם קודם (קומיט).","gr.binary":"קובץ בינארי","gr.omitted":"לא מוצג: הסקירה מוגבלת.","gr.cut":"שאר הקובץ לא נקרא","gr.filesmore":"קבצים שלא הוצגו","gr.rowscut":"הסקירה מציגה את תחילת כל קובץ; הסיכומים סופרים הכול.","gr.s.added":"נוסף","gr.s.deleted":"נמחק","gr.s.modified":"שונה","gr.s.mode":"הרשאות שונו","gr.against":"מול","queue.now":"עכשיו","queue.now.title":"לא לחכות לסוף התור — לשלוח את ההודעה הזו כהבהרה כבר עכשיו","queue.now.unsupported":"הרצה מרוחקת לא מקבלת הבהרות באמצע תור — ההודעה נשארה בתור","queue.label":"בתור","queue.edit.title":"עריכת הודעה","queue.del.title":"הסרה מהתור","interrupt.label":"שליחה כ:","interrupt.stream":"📩 הבהרה לנוכחי",
     "interrupt.queue":"📝 משימה חדשה (תור)","interrupt.pill.clarify":"הבהרה","interrupt.pill.queue":"תור","interrupt.pill.clarify.tip":"לחצו למעבר למצב תור",
     "interrupt.pill.queue.tip":"לחצו למעבר למצב הבהרה","interrupt.queued":"ההבהרה נשלחה","interrupt.delivered":"נמסר ל-Claude","interrupt.expired":"המשימה הסתיימה","agents.title":"Agents פעילים",
     "sess.fork":"יצירת עותק של הצ'אט הזה עם אותה היסטוריית Claude","sess.fork.na":"פיצול לא זמין — אין סשן Claude CLI","sess.forked":"הסשן פוצל","sess.delete.tip":"מחיקת צ'אט",
@@ -7248,7 +7277,7 @@ const I18N_RERENDER = [
   'renderCommands', 'renderAgents', 'renderProjects', 'renderRemoteHostsList',
   'renderGlobalHome', 'renderCfgForm',
   'renderRemoteHostSelect', 'renderTabs', 'updateSessBarSkills', 'loadHist', 'updateMobSubtitle',
-  'relabelToolGroups',
+  'relabelToolGroups', 'renderGitReview',
 ];
 function rerenderI18nDynamic() {
   if (!_i18nDynReady) return;
@@ -12480,12 +12509,14 @@ function _renderGitStatus(status) {
   const branchEl = $i('sessBarGitBranchName');
   const commitOpt = $i('sessBarGitCommitOpt');
   const mergeOpt = $i('sessBarGitMergeOpt');
+  const reviewOpt = $i('sessBarGitReviewOpt');
   dot.className = 'sess-git-dot ' + (status.state || '');
   const labels = { green: t('git.clean'), amber: t('git.ahead'), red: t('git.dirty'), purple: t('git.conflict') };
   label.textContent = labels[status.state] || status.state || '';
   if (branchEl) branchEl.textContent = status.branch || '';
   if (commitOpt) commitOpt.style.display = status.state === 'red' ? '' : 'none';
   if (mergeOpt) mergeOpt.style.display = (status.state === 'amber' || status.state === 'red' || status.state === 'purple') ? '' : 'none';
+  if (reviewOpt) reviewOpt.style.display = (status.state === 'amber' || status.state === 'red' || status.state === 'purple') ? '' : 'none';
 }
 function toggleGitChipMenu(e) {
   if (e) e.stopPropagation();
@@ -12522,6 +12553,176 @@ async function gitChipMerge() {
     _renderGitStatus(d.status);
     toast(d.ok ? t('git.merged') : ('⚠️ ' + t('git.conflict')), !d.ok);
   } catch (e) { toast('❌ ' + t('git.err') + ': ' + e.message, true); }
+}
+
+// ─── Merge review (release 9.0.0, track R) ────────────────────────────────────────────────────────────
+// What this chat's branch changes against the default branch, and whether merging it would conflict, BEFORE the
+// user presses Merge. The data is GET /api/sessions/:id/git-review (read-only; the server takes the branch and the
+// base from the session's own row). A line of a file, a path, a branch name and git's own words are all untrusted
+// text here: everything goes in with textContent, and the rows are the same builder the tool diff cards use.
+let _grToken = 0, _grSid = null, _grData = null, _grErr = null;
+const _grOpen = new Set();                    // paths the user expanded, kept across a language repaint
+const _GR_STATUS = ['added', 'deleted', 'modified', 'mode'];
+// The status word comes from the server and is looked up in a FIXED list: a key is never built from untrusted text.
+function grStatusKey(s) {
+  return 'gr.s.' + (_GR_STATUS.includes(s) ? s : 'modified');
+}
+function grSummary(tot) {
+  const n = tot || {};
+  let out = `${t('df.files')}: ${n.files || 0} · +${n.add || 0} −${n.del || 0}`;
+  if (n.binary) out += ` · ${t('gr.binary')}: ${n.binary}`;
+  return out;
+}
+function _grNote(text) {
+  const d = document.createElement('div');
+  d.className = 'gr-note';
+  d.textContent = text;
+  return d;
+}
+function _grCheckEl(check, count) {
+  const box = document.createElement('div');
+  box.setAttribute('role', 'status');
+  const c = check || { state: 'unknown' };
+  const head = document.createElement('div');
+  if (c.state === 'clean') {
+    box.className = 'gr-check clean';
+    head.textContent = '✓ ' + t('gr.clean');
+    box.appendChild(head);
+  } else if (c.state === 'conflict') {
+    box.className = 'gr-check conflict';
+    const n = (Array.isArray(c.files) ? c.files.length : 0) + (c.more || 0);
+    head.textContent = `⚠ ${t('gr.conflict')}: ${n}`;
+    box.appendChild(head);
+    if (Array.isArray(c.files) && c.files.length) {
+      const ul = document.createElement('ul');
+      for (const f of c.files) { const li = document.createElement('li'); li.textContent = String(f); ul.appendChild(li); }
+      if (c.more) { const li = document.createElement('li'); li.textContent = `⋯ ${t('df.more')}: ${c.more}`; ul.appendChild(li); }
+      box.appendChild(ul);
+    }
+    box.appendChild(_grNote(t('gr.mergenote')));
+  } else {
+    // "could not check" is never "no conflicts": it says so, and Merge behaves as it always did.
+    box.className = 'gr-check';
+    head.textContent = 'ⓘ ' + t('gr.unknown') + (c.reason ? ': ' + String(c.reason) : '');
+    box.appendChild(head);
+  }
+  return box;
+}
+function _grDetailEl(f) {
+  const box = document.createElement('div');
+  box.className = 'gr-detail';
+  if (f.binary) { box.appendChild(_grNote(t('gr.binary'))); return box; }
+  if (!Array.isArray(f.hunks)) { box.appendChild(_grNote(t('gr.omitted'))); return box; }
+  for (const h of f.hunks) {
+    const head = document.createElement('div');
+    head.className = 'gr-hunk';
+    head.textContent = String(h.head || '');
+    box.appendChild(head);
+    box.appendChild(_diffRowsEl(h.rows));
+  }
+  if (f.cut) box.appendChild(_grNote(t('gr.cut')));
+  return box;
+}
+// One file: a header that is always there and a body built the first time it is opened, so 300 files cost 300 headers.
+function _grFileEl(f) {
+  const wrap = document.createElement('div');
+  wrap.className = 'gr-file';
+  const head = document.createElement('button');
+  head.type = 'button';
+  head.className = 'gr-file-head';
+  const path = document.createElement('span'); path.className = 'gr-path'; path.textContent = String(f.path); path.title = String(f.path);
+  const st = document.createElement('span'); st.className = 'gr-status'; st.textContent = t(grStatusKey(f.status));
+  const stat = document.createElement('span'); stat.className = 'gr-stat'; stat.textContent = f.binary ? t('gr.binary') : `+${f.add || 0} −${f.del || 0}`;
+  head.appendChild(path); head.appendChild(st); head.appendChild(stat);
+  const detail = document.createElement('div');
+  detail.hidden = true;
+  wrap.appendChild(head); wrap.appendChild(detail);
+  let built = false;
+  const setOpen = (open) => {
+    if (open && !built) { built = true; detail.appendChild(_grDetailEl(f)); }
+    detail.hidden = !open;
+    head.setAttribute('aria-expanded', String(open));
+    if (open) _grOpen.add(f.path); else _grOpen.delete(f.path);
+  };
+  head.onclick = () => setOpen(detail.hidden);
+  head.setAttribute('aria-expanded', 'false');
+  return { el: wrap, setOpen };
+}
+function renderGitReview() {
+  const body = $i('gitReviewBody');
+  const modal = $i('gitReviewModal');
+  if (!body || !modal || modal.classList.contains('hidden')) return;
+  body.textContent = '';
+  body.setAttribute('aria-busy', _grData || _grErr ? 'false' : 'true');
+  if (_grErr) {
+    body.appendChild(_grNote(`${t('gr.failed')}: ${_grErr}`));
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.className = 'bg'; retry.textContent = t('gr.retry');
+    retry.onclick = () => _grBegin(false);
+    body.appendChild(retry);
+    return;
+  }
+  if (!_grData) { body.appendChild(_grNote(t('gr.loading'))); return; }
+  const d = _grData;
+  const top = document.createElement('div');
+  top.className = 'gr-top';
+  top.textContent = `${d.branch || ''}  ${t('gr.against')}  ${d.base || ''}`;
+  body.appendChild(top);
+  body.appendChild(_grCheckEl(d.check));
+  if (d.status && d.status.state === 'red') body.appendChild(_grNote('⚠ ' + t('gr.dirty')));
+  const files = Array.isArray(d.files) ? d.files : [];
+  if (!files.length) { body.appendChild(_grNote(t('gr.nochanges'))); return; }
+  const sum = document.createElement('div');
+  sum.className = 'gr-sum';
+  sum.textContent = grSummary(d.totals);
+  body.appendChild(sum);
+  const tr = d.truncated || {};
+  if (tr.rows || tr.bytes) body.appendChild(_grNote(t('gr.rowscut')));
+  for (const f of files) {
+    const row = _grFileEl(f);
+    body.appendChild(row.el);
+    if (_grOpen.has(f.path) || files.length === 1) row.setOpen(true);
+  }
+  if (tr.files) body.appendChild(_grNote(`${t('gr.filesmore')}: ${tr.files}`));
+}
+async function loadGitReview(token, sid) {
+  try {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(sid)}/git-review`);
+    const d = await r.json().catch(() => ({}));
+    if (token !== _grToken) return;                       // an older opening's answer: the dialog was closed or reopened
+    if (!r.ok) { _grErr = d.error || String(r.status); _grData = null; }
+    else { _grData = d; _grErr = null; }
+  } catch (e) {
+    if (token !== _grToken) return;
+    _grErr = e.message; _grData = null;
+  }
+  renderGitReview();
+}
+// Start (or, for Retry, restart) reading the branch. Retry keeps the chat the dialog was opened for and does not
+// open the dialog a second time.
+function _grBegin(open) {
+  if (open && !currentSessionId) return;
+  const token = ++_grToken;
+  if (open) { _grSid = currentSessionId; _grOpen.clear(); }
+  _grData = null; _grErr = null;
+  if (open) openModalOverlay('gitReviewModal', { labelId: 'gitReviewTitle', onEscape: closeGitReview });
+  renderGitReview();
+  loadGitReview(token, _grSid);
+}
+function gitChipReview() {
+  closeGitChipMenu();
+  _grBegin(true);
+}
+function closeGitReview() {
+  _grToken++;
+  closeModalOverlay('gitReviewModal');
+}
+// Merge from the dialog is the SAME action as the chip menu's: only for the chat the review was read for.
+function gitReviewMerge() {
+  const sid = _grSid;
+  closeGitReview();
+  if (!sid || sid !== currentSessionId) { toast('⚠️ ' + t('git.err'), true); return; }
+  gitChipMerge();
 }
 
 async function exportSession() {
