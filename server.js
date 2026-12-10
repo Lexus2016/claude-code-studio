@@ -134,6 +134,7 @@ const botsLogic = require('./bots');
 // to go on".
 const BARE_MENTION_PROMPT = "You were addressed directly with no other text — greet them and ask what they need, or continue naturally if there is relevant prior context in this conversation.";
 const { claudeProjectsDir } = require('./claude-firstrun');
+const { createBackpressureSink } = require('./ws-backpressure');
 const { runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, tmuxName: interactiveTmuxName, listOrphanedDefaultSocketSessions, startEngineIdleReaper, answerPrompt: answerEnginePrompt } = require('./claude-interactive');
 // The prompt a subscription turn is blocked on, kept so a RELOADED page can be told (#130).
 const enginePrompts = require('./engine-prompts').createEnginePromptStore();
@@ -12077,14 +12078,16 @@ wssTerm.on('connection', (ws, req) => {
     send({ type: 'ready', state: 'attach', view: 'engine', cols: geo.cols, rows: geo.rows });
 
     let engHandle = null;
+    // A browser that falls behind is repainted when it catches up, not just skipped (ws-backpressure.js).
+    const engSink = createBackpressureSink({
+      ws, getHandle: () => engHandle,
+      onResync: (i) => log.warn('engine pane output was dropped for a slow client and the screen was repainted', { sessionId: session.id, chunks: i.chunks, bytes: i.bytes }),
+    });
     try {
       engHandle = termBridge.attach({
         name: engName, cols: geo.cols, rows: geo.rows, resizeOnAttach: false,
         historyLines: termHistory,
-        onData: (buf) => {
-          if (ws.bufferedAmount > 4 * 1024 * 1024) return;
-          try { ws.send(buf); } catch {}
-        },
+        onData: engSink.onData,
         // The engine's own window gets split by agent-teams exactly like a terminal
         // session's does, and this path used to pass no onGeometry at all — so the
         // live pane had no way to tell the browser the window had changed shape.
@@ -12109,7 +12112,7 @@ wssTerm.on('connection', (ws, req) => {
       // conversation's TUI from a window that is only supposed to be a viewer.
     });
     // Closing the viewer detaches the control client only — the engine keeps working.
-    ws.on('close', () => { try { engHandle?.close(); } catch {} });
+    ws.on('close', () => { engSink.dispose(); try { engHandle?.close(); } catch {} });
     return;
   }
 
@@ -12125,6 +12128,10 @@ wssTerm.on('connection', (ws, req) => {
   const sbFile = path.join(os.tmpdir(), `ccsterm-sb-${session.id}.txt`);
   let handle = null;
   let attempts = 0;
+  const termSink = createBackpressureSink({
+    ws, getHandle: () => handle,
+    onResync: (i) => log.warn('terminal output was dropped for a slow client and the screen was repainted', { sessionId: session.id, chunks: i.chunks, bytes: i.bytes }),
+  });
 
   // Start the agent and attach a client. `asRestore` picks the resume command over
   // the fresh-start one.
@@ -12168,11 +12175,9 @@ wssTerm.on('connection', (ws, req) => {
       handle = termBridge.attach({
         name, cols: termCols, rows: termRows,
         historyLines: termHistory,
-        onData: (buf) => {
-          // Drop output rather than let a slow browser grow an unbounded send queue.
-          if (ws.bufferedAmount > 4 * 1024 * 1024) return;
-          try { ws.send(buf); } catch {}
-        },
+        // Output is dropped rather than let a slow browser grow an unbounded send queue — and the
+        // screen is repainted when it catches up, because a gap in a terminal stream is not harmless.
+        onData: termSink.onData,
         // Additive frame — the existing shapes are untouched. Sent whenever the window
         // layout moves (agent-teams splitting it, a pane closing). `cols`/`rows` are the
         // WINDOW's, because a split window is composited server-side and the composed
@@ -12227,7 +12232,7 @@ wssTerm.on('connection', (ws, req) => {
   });
 
   // Closing the browser tab detaches the CLIENT only — the agent keeps working.
-  ws.on('close', () => { try { handle?.close(); } catch {} });
+  ws.on('close', () => { termSink.dispose(); try { handle?.close(); } catch {} });
 });
 
 wss.on('connection', (ws) => {

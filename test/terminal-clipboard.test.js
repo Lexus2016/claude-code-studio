@@ -76,7 +76,7 @@ function fakeEl(tag) {
     appendChild(c) { el.children.push(c); return c; },
     remove() { el.removed = true; },
     setAttribute() {}, focus() {},
-    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    addEventListener(type, fn, capture) { (listeners[type] = listeners[type] || []).push(fn); (el.captures = el.captures || {})[type] = !!capture; },
     fire(type, ev) {
       const fns = listeners[type] || [];
       let last;
@@ -91,7 +91,7 @@ function fakeEl(tag) {
 function load(opts = {}) {
   const store = new Map(Object.entries(opts.storage || {}));
   const clipboard = { copied: [], written: null, readText: opts.readText };
-  const calls = { paste: 0, menu: [], revived: [] };
+  const calls = { paste: 0, menu: [], revived: [], pasted: [] };
   const terms = new Map();
   const termHost = fakeEl('div');
 
@@ -132,6 +132,7 @@ function load(opts = {}) {
     _reviveTerminal: (sid, frame) => { calls.revived.push([sid, frame]); return true; },
     _connectTerminalWs: (sid) => { calls.ws = sid; },
     _pasteFromClipboard: () => { calls.paste++; },
+    pasteToTerminal: (text, o) => { calls.pasted.push([text, o]); },
     _showTermMenu: (sid, x, y) => { calls.menu.push([sid, x, y]); },
     _terms: terms,
     _termSessionId: opts.termSessionId || null,
@@ -314,6 +315,58 @@ check('paste chord: swallowed for xterm, never cancelled, never reads the clipbo
     assert.strictEqual(calls.paste, 0, platform + ': _pasteFromClipboard would paste a second time');
     assert.strictEqual(readTextCalls, 0, platform + ': readText would paste a second time');
   }
+});
+
+// ── 6b. A keyboard paste goes to the SERVER, which asks tmux to bracket it ──────
+// xterm brackets a paste (ESC[200~ … ESC[201~) only if IT saw the pane turn bracketed paste on. A
+// viewer that attached after the program started never did — measured against xterm 5.3.0 it
+// pastes `line one\rline two`, each newline an Enter. So the native `paste` event is taken in the
+// capture phase and sent as a `paste` frame; tmux `paste-buffer -p` brackets exactly when the pane
+// wants it. Not taken: a paste with no text.
+check('the paste event is taken on the host in the CAPTURE phase (so xterm\'s own listener never runs)', () => {
+  const { api, terms } = load();
+  api._createTerminal('ccsterm-1');
+  const host = terms.get('ccsterm-1').host;
+  assert.strictEqual(host.listenerCount('paste'), 1);
+  assert.strictEqual(host.captures.paste, true, 'a bubble-phase listener runs AFTER xterm and pastes twice');
+});
+
+check('the text goes out as ONE server-side paste for THIS pane, and the native event is cancelled', () => {
+  const { api, terms, calls } = load();
+  api._createTerminal('ccsterm-1');
+  let prevented = 0, stopped = 0;
+  terms.get('ccsterm-1').host.fire('paste', {
+    clipboardData: { getData: (t) => (t === 'text/plain' ? 'line one\nline two' : '') },
+    preventDefault() { prevented++; }, stopPropagation() { stopped++; },
+  });
+  assert.strictEqual(JSON.stringify(calls.pasted), JSON.stringify([['line one\nline two', { silent: true, sessionId: 'ccsterm-1' }]]));
+  assert.deepStrictEqual([prevented, stopped], [1, 1], 'without both, xterm pastes it again');
+  assert.strictEqual(calls.paste, 0, 'the clipboard is not read a second time');
+});
+
+check('Windows line endings are normalised before they reach the pane', () => {
+  const { api, terms, calls } = load();
+  api._createTerminal('ccsterm-1');
+  terms.get('ccsterm-1').host.fire('paste', { clipboardData: { getData: () => 'a\r\nb\rc\nd' }, preventDefault() {}, stopPropagation() {} });
+  assert.strictEqual(calls.pasted[0][0], 'a\nb\nc\nd');
+});
+
+check('a paste with no text (an image, files) is not ours: not cancelled, nothing sent', () => {
+  const { api, terms, calls } = load();
+  api._createTerminal('ccsterm-1');
+  for (const cd of [{ getData: () => '' }, null, undefined, {}]) {
+    let prevented = 0;
+    terms.get('ccsterm-1').host.fire('paste', { clipboardData: cd, preventDefault() { prevented++; }, stopPropagation() {} });
+    assert.strictEqual(prevented, 0);
+  }
+  assert.deepStrictEqual(calls.pasted, []);
+});
+
+check('pasteToTerminal accepts the pane the event landed in (the buttons ask for the active one)', () => {
+  const at = html.indexOf('function pasteToTerminal(text, opts) {');
+  assert.ok(at >= 0);
+  const body = html.slice(at, html.indexOf('\n}\n', at));
+  assert.ok(/opts\.sessionId && _terms\.has\(opts\.sessionId\)\) \? opts\.sessionId : _terminalPasteTarget\(\)/.test(body), 'sessionId must win, and only when that pane exists');
 });
 
 // ── 7. #153: copy the last lines of the buffer ────────────────────────────────

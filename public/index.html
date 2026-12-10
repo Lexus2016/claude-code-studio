@@ -20438,18 +20438,36 @@ function _createTerminal(sessionId) {
       return false;
     }
     // Paste: return false so xterm does not send ^V, and do NOTHING else. The browser's own
-    // paste event still fires on xterm's textarea (returning false from this handler does
-    // not cancel the default action) and xterm turns it into input — in every browser, over
-    // plain http, and without the clipboard permission. Reading the clipboard here as well
-    // pasted the text TWICE wherever navigator.clipboard.readText() works, and where it does
-    // not (plain http, Firefox) it showed "the browser refused clipboard access" over a
-    // paste that had just succeeded. Measured in Chromium against vendored xterm 5.3.0,
-    // 2026-12: http://<LAN-IP> one paste + the false toast; http://localhost with the
-    // permission two pastes. preventDefault() must NOT be added here: it would cancel the
-    // very event that carries the text. The context-menu Paste is a click, which fires no
-    // paste event, so it keeps the readText path.
+    // paste event still fires (returning false from this handler does not cancel the default
+    // action) — in every browser, over plain http, and without the clipboard permission — and
+    // the `paste` listener on the host below turns it into ONE server-side paste. Reading the
+    // clipboard here as well pasted the text TWICE wherever navigator.clipboard.readText()
+    // works, and where it does not (plain http, Firefox) it showed "the browser refused
+    // clipboard access" over a paste that had just succeeded. Measured in Chromium against
+    // vendored xterm 5.3.0, 2026-12: http://<LAN-IP> one paste + the false toast;
+    // http://localhost with the permission two pastes. preventDefault() must NOT be added
+    // HERE (a keydown): it would cancel the very event that carries the text. The
+    // context-menu Paste is a click, which fires no paste event, so it keeps the readText path.
     return false;
   });
+  // A keyboard / middle-click paste arrives as a browser `paste` event on xterm's hidden textarea.
+  // Left to xterm it wraps the text in bracketed-paste markers (ESC[200~ … ESC[201~) ONLY if xterm
+  // itself saw the pane turn that mode on — and a viewer that attached after the program started
+  // (any reload, any reconnect) never did. Claude Code enables it once, at launch. The result:
+  // `line one\rline two`, every newline an Enter, the TUI submitting the first line and the rest
+  // arriving as separate messages (measured against the vendored xterm 5.3.0). So the text is
+  // taken here, in the CAPTURE phase so xterm's own listener never runs (no double paste), and
+  // sent as a `paste` frame: the server hands it to tmux `paste-buffer -p`, which brackets it
+  // exactly when the PANE wants that, whatever the viewer knows — the same path the context-menu
+  // Paste and the "paste a skill" button already use. A paste with no text (an image, files) is
+  // not ours and is left alone.
+  host.addEventListener('paste', ev => {
+    const cd = ev.clipboardData;
+    const text = cd && typeof cd.getData === 'function' ? cd.getData('text/plain') : '';
+    if (!text) return;
+    ev.preventDefault(); ev.stopPropagation();
+    pasteToTerminal(text.replace(/\r\n?/g, '\n'), { silent: true, sessionId });
+  }, true);
   // The pane answers right-click itself: no native menu in the desktop build, and
   // xterm's own handler re-targets the hidden textarea at the selection instead.
   host.addEventListener('contextmenu', ev => {
@@ -20862,7 +20880,8 @@ function pasteToTerminal(text, opts) {
   // `silent` is for the keyboard chord: the user already knows they pasted, and a
   // toast per Ctrl+V is noise. Every other caller keeps the confirmation.
   const quiet = !!(opts && opts.silent);
-  const sid = _terminalPasteTarget();
+  // A paste event knows WHICH pane it landed in; the buttons do not and ask for the active one.
+  const sid = (opts && opts.sessionId && _terms.has(opts.sessionId)) ? opts.sessionId : _terminalPasteTarget();
   if (!sid) { toast(t('term.paste.notarget'), true); return; }
   const entry = _terms.get(sid);
   if (!entry?.ws || entry.ws.readyState !== 1) {
