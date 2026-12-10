@@ -13,6 +13,7 @@
 const path = require('path');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
+const { buildReview, parseGitVersion, supportsMergeTree, classifyMergeTree } = require('./git-review');
 
 let _gitAvailable = null;
 function gitAvailable() {
@@ -70,7 +71,9 @@ function _gitTimeoutFor(args) {
   return _gitIsHeavy(args) ? _envMs('CCS_GIT_HEAVY_TIMEOUT_MS', GIT_HEAVY_TIMEOUT_MS) : _envMs('CCS_GIT_TIMEOUT_MS', GIT_LIGHT_TIMEOUT_MS);
 }
 
-function _git(args, cwd, opts = {}) {
+// The output exactly as git printed it. `_git` trims, which is right for a branch name or a status and wrong for
+// a diff (a blank context line IS " ") or a NUL-separated list (the last path may end in a space).
+function _gitRun(args, cwd, opts = {}) {
   const timeout = _gitTimeoutFor(args);
   try {
     return execFileSync('git', args, {
@@ -79,7 +82,7 @@ function _git(args, cwd, opts = {}) {
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
       ...(timeout > 0 ? { timeout } : {}),
       ...opts,
-    }).trim();
+    });
   } catch (e) {
     // The generic text is "spawnSync git ETIMEDOUT": true, and names neither the command nor the
     // budget. Callers mostly treat any throw as "could not read" (the safe direction), so the
@@ -92,6 +95,7 @@ function _git(args, cwd, opts = {}) {
     throw e;
   }
 }
+function _git(args, cwd, opts = {}) { return _gitRun(args, cwd, opts).trim(); }
 function _gitOk(args, cwd) {
   try { _git(args, cwd); return true; } catch { return false; }
 }
@@ -464,7 +468,58 @@ function mergeBranch({ projectDir, defaultBranch, branch }) {
   });
 }
 
+// ─── The merge review (release 9.0.0, track R) ────────────────────────────────────────────────────────────
+// Read-only: `diff` and `merge-tree` look at commits, never at a worktree or the index, so nothing here can
+// leave the shared project root mid-anything. A branch name is never an option (a leading `-` is refused) and the
+// trailing `--` keeps it from being read as a path.
+const REVIEW_MAX_BYTES = 2 * 1024 * 1024;
+
+function _refOk(name) { return typeof name === 'string' && name.length > 0 && name.length <= 250 && !name.startsWith('-') && !/[\s\0]/.test(name); }
+
+function reviewDiff({ projectDir, defaultBranch, branch, maxBytes = REVIEW_MAX_BYTES }) {
+  if (!_refOk(defaultBranch) || !_refOk(branch)) throw new Error('invalid branch name');
+  for (const ref of [defaultBranch, branch]) {
+    if (!_gitOk(['rev-parse', '--verify', '--quiet', ref + '^{commit}'], projectDir)) throw new Error(`branch "${ref}" does not exist in the project`);
+  }
+  const range = `${defaultBranch}...${branch}`;
+  const base = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames'];
+  const numstat = _gitRun([...base, '--numstat', '-z', range, '--'], projectDir, { maxBuffer: 8 * 1024 * 1024 });
+  let patch = '', patchCut = false;
+  try {
+    patch = _gitRun([...base, '-U3', range, '--'], projectDir, { maxBuffer: maxBytes });
+  } catch (e) {
+    // Past the cap node kills git and hands back what it had: cut at a line end and say so.
+    if (e && e.code === 'ENOBUFS' && typeof e.stdout === 'string') {
+      patch = e.stdout.slice(0, Math.max(0, e.stdout.lastIndexOf('\n') + 1));
+      patchCut = true;
+    } else throw e;
+  }
+  return buildReview({ numstat, patch, patchCut });
+}
+
+let _mergeTreeOk = null;                              // git >= 2.38, asked once per process
+function _gitHasMergeTree() {
+  if (_mergeTreeOk === null) {
+    try { _mergeTreeOk = supportsMergeTree(parseGitVersion(_gitRun(['--version'], process.cwd()))); } catch { _mergeTreeOk = false; }
+  }
+  return _mergeTreeOk;
+}
+function _resetMergeTreeCache() { _mergeTreeOk = null; }
+
+/** Would merging `branch` into `defaultBranch` conflict? `{ state: 'clean' | 'conflict' | 'unknown', … }`.
+ *  Only a clean exit says clean: an old git, an error or a timeout is `unknown`, and Merge then behaves as it always did. */
+function mergeCheck({ projectDir, defaultBranch, branch }) {
+  if (!_refOk(defaultBranch) || !_refOk(branch)) return { state: 'unknown', reason: 'invalid branch name' };
+  if (!_gitHasMergeTree()) return { state: 'unknown', reason: 'needs git 2.38 or newer' };
+  try {
+    return classifyMergeTree({ status: 0, stdout: _gitRun(['merge-tree', '--write-tree', '--name-only', '--no-messages', defaultBranch, branch], projectDir) });
+  } catch (e) {
+    return classifyMergeTree({ status: typeof e.status === 'number' ? e.status : null, stdout: e.stdout, stderr: e.stderr || e.message });
+  }
+}
+
 module.exports = {
+  reviewDiff, mergeCheck, _resetMergeTreeCache, _gitRun,
   gitAvailable, _resetGitAvailableCache, _git, _gitTimeoutFor, _gitSubcommand,
   hasGitRepo, ensureGitInitialized, getDefaultBranch,
   branchNameFor, worktreePath,

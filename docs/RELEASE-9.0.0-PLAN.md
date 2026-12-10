@@ -78,6 +78,13 @@ side was trimmed, and treats a Write as "N lines written" — never as `+1001 �
 summary and its card says `Not applied`. One row builder is shared with the merge review (R). Found while
 checking in a browser, not by a test: the card for a FAILED Edit looked exactly like one that worked.
 
+**R — review before merge: done** (this PR). The session bar's git chip gets **Review changes**: the branch's diff
+against the default branch (the same row builder as the T4 cards) and a conflict check by `git merge-tree`, before Merge is
+pressed. A cap is announced; "could not check" (git older than 2.38, an error) is shown as such and never as "no
+conflicts"; the prediction is checked against the real merge in a test on real repositories. **Moved to 9.x, as decided:**
+"resolve with the agent" (a new execution path in its own worktree) and the same review on the Kanban board (a separate
+page; the single-file rule forbids sharing the code).
+
 **U — done (#175).** U1 (autoscroll follows the gesture), U2 (digits and Enter on question cards) and
 U3 (`.pre-header` not selectable). **U4 (three CSS variables) is not built, on purpose:**
 nothing would set them, so they would be inert; a setting that feeds them is its own item. Facts it established for T2–T4: `getMsgsLite` already blanks `content` for tool rows, so a
