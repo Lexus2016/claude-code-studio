@@ -140,6 +140,15 @@ process.stdin.on('data', async d => {
     A([{ type: 'tool_use', id: 'toolu_B', name: 'Bash', input: { command: 'sleep 600', run_in_background: true } }], 'tool_use');
     R('toolu_B');
     A([{ type: 'text', text: 'started it' }], 'end_turn');
+  } else if (s === 'interleaved') {
+    // text, a call, text, TWO calls, text — the order a reload has to reproduce (9.0.0, T2).
+    A([{ type: 'text', text: 'Before the call.' }], null);
+    A([{ type: 'tool_use', id: 'toolu_W', name: 'Write', input: { file_path: '/x', content: 'c' } }], 'tool_use');
+    R('toolu_W');
+    A([{ type: 'text', text: 'Middle.' }], null);
+    A([{ type: 'tool_use', id: 'toolu_E', name: 'Edit', input: { file_path: '/x', old_string: 'a', new_string: 'b' } }, { type: 'tool_use', id: 'toolu_Z', name: 'Bash', input: { command: 'ls' } }], 'tool_use');
+    R('toolu_E'); R('toolu_Z');
+    A([{ type: 'text', text: 'After.' }], 'end_turn');
   } else if (s === 'no-end-turn') {
     A([{ type: 'text', text: 'partial answer' }], null);     // the transcript never says the turn is over
   } else {
@@ -166,7 +175,7 @@ setInterval(() => {}, 1e6);
     return { r, frames, secs: (Date.now() - t0) / 1000 };
   }
 
-  const [silent, background, noEnd, plain] = await Promise.all(['silent-tool', 'background', 'no-end-turn', 'plain'].map(runScenario));
+  const [silent, background, noEnd, plain, inter] = await Promise.all(['silent-tool', 'background', 'no-end-turn', 'plain', 'interleaved'].map(runScenario));
   const texts = x => x.frames.filter(f => f.type === 'text').map(f => f.text).join('');
   const alive = x => x.frames.filter(f => f.type === 'engine_alive');
 
@@ -191,6 +200,17 @@ setInterval(() => {}, 1e6);
   check('a turn the transcript never closed is ended by the net and says so',
     [noEnd.r.completed, noEnd.r.resultMeta.exitReason, /Turn closed without an end-of-turn record/.test(texts(noEnd)), /Turn closed without an end-of-turn record/.test(noEnd.r.fullText)],
     [true, 'quiet', true, true]);
+
+  // 9.0.0 T2: each call carries how much of the turn's text existed when it was made, so a
+  // reload can put it back where it happened. Relative to the run's own fullText.
+  console.log('\n4. where in the text each call happened (T2)');
+  const ev = inter.r.toolEvents || [];
+  check('the turn text is the three blocks as they came', inter.r.fullText.startsWith('Before the call.Middle.After.'), true);
+  check('three calls, in order', ev.map(e => e.name), ['Write', 'Edit', 'Bash']);
+  check('each call knows how much text preceded it',
+    ev.map(e => inter.r.fullText.slice(0, e.textAt)), ['Before the call.', 'Before the call.Middle.', 'Before the call.Middle.']);
+  check('a turn with one call before any text starts at 0, with text only after it',
+    (plain.r.toolEvents || []).map(e => e.textAt), [0]);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

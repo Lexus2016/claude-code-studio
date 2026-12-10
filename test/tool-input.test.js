@@ -6,7 +6,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { toolRowContent, toolFrameInput, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS } = require('../tool-input');
+const { toolRowContent, toolFrameInput, textOffset, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS } = require('../tool-input');
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -146,6 +146,13 @@ test('empty input is an empty string, as `(inp || "")` was', () => {
   for (const n of ['Edit', 'Bash']) { assert.strictEqual(toolRowContent(n, ''), ''); assert.strictEqual(toolRowContent(n, undefined), ''); assert.strictEqual(toolFrameInput(n, null), ''); }
 });
 
+console.log('textOffset — where in the turn\'s text a call happened');
+check('base + at when both are sound', [textOffset(0, 0), textOffset(10, 5), textOffset(120, 0)], [0, 15, 120]);
+check('anything that is not a non-negative safe integer is "unknown" (null), never a guess',
+  [undefined, null, '3', -1, 1.5, NaN, Infinity, 2 ** 60, {}, []].map(v => [textOffset(10, v), textOffset(v, 10)]),
+  Array(10).fill([null, null]));
+check('a sum that leaves the safe range is unknown, not a wrong number', textOffset(Number.MAX_SAFE_INTEGER, 1), null);
+
 // ── There is ONE door ──────────────────────────────────────────────────────────────────────
 // Sixteen copies of the cut is how a rule like this drifts: one site raised, fifteen forgotten.
 // These read the source, like the door count in worktree-manager.test.js. Comments are stripped
@@ -158,8 +165,12 @@ const server = code('server.js');
 const engine = code('claude-interactive.js');
 
 test('server.js writes a tool row to the messages table in exactly one place (addToolRow)', () => {
-  assert.strictEqual(count(server, /addMsg\.run\([^)]*['"]tool['"]/g), 1, 'a tool row written outside addToolRow');
+  assert.strictEqual(count(server, /addMsg\.run\([^)]*['"]tool['"]/g), 0, 'a tool row written through the generic statement');
+  assert.strictEqual(count(server, /addToolMsg\.run\(/g), 1, 'a tool row written outside addToolRow');
   assert.ok(/function addToolRow\(/.test(server), 'addToolRow is missing');
+});
+test('the JSON import caps a tool row like a live one (it used to store `content` as it came)', () => {
+  assert.ok(/m\.type === 'tool' \? toolInput\.toolRowContent\(/.test(server), 'the import must cap tool rows');
 });
 test('server.js builds a {type:"tool", tool:…} frame in exactly one place (toolFrame)', () => {
   assert.strictEqual(count(server, /type:\s*['"]tool['"]\s*,\s*tool:/g), 1, 'a tool frame built outside toolFrame');

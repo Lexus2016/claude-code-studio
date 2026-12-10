@@ -1196,7 +1196,9 @@ async function runInteractiveSingle(params) {
                   // What is STORED and what goes on the wire are two different caps (tool-input.js);
                   // the server's addToolRow caps the stored one again, which is a no-op by design.
                   const input = toolRowContent(block.name, block.input || {});
-                  toolEvents.push({ name: block.name, input });
+                  // `textAt`: how much text the turn had when this call was made — the server stores it so a
+                  // reload can put the call where it happened (9.0.0, T2). Relative to THIS run's fullText.
+                  toolEvents.push({ name: block.name, input, textAt: fullText.length });
                   runContinuation.applyBackgroundTool(bgState, block.name, block.input);
                   sawOutput = true;
                   wsSend({ type: 'tool', tool: block.name, input: toolFrameInput(block.name, block.input || {}) });

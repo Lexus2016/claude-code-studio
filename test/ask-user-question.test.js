@@ -42,7 +42,7 @@ function loadOnTool() {
   // state it folds each tool call into, plus the two functions every tool call goes through
   // (addToolRow / toolFrame — release 9.0.0, track T1). Passed as parameters rather than
   // stubbed away, so this test keeps exercising the real module and the real door.
-  return new Function('ws', 'sessionId', 'tabId', 'runContinuation', 'bgState', 'addToolRow', 'toolFrame', `return (${arrow});`);
+  return new Function('ws', 'sessionId', 'tabId', 'runContinuation', 'bgState', 'addToolRow', 'toolFrame', 'fullText', `return (${arrow});`);
 }
 
 // The door itself, lifted from server.js as source text (it closes over `stmts` and the
@@ -60,12 +60,12 @@ function loadDoor() {
   return new Function('stmts', 'toolInput', `${grab('addToolRow')}\n${grab('toolFrame')}\nreturn { addToolRow, toolFrame };`);
 }
 
-function run(toolName, input) {
+function run(toolName, input, priorText = '') {
   const sent = [], rows = [];
   const ws = { send: s => sent.push(JSON.parse(s)) };
-  const stmts = { addMsg: { run: (...a) => rows.push(a) } };
+  const stmts = { addToolMsg: { run: (...a) => rows.push(a) } };            // (sessionId, content, tool_name, agent_id, text_at)
   const door = loadDoor()(stmts, require('../tool-input'));
-  loadOnTool()(ws, 42, null, require('../run-continuation'), require('../run-continuation').newBackgroundState(), door.addToolRow, door.toolFrame)(toolName, input);
+  loadOnTool()(ws, 42, null, require('../run-continuation'), require('../run-continuation').newBackgroundState(), door.addToolRow, door.toolFrame, priorText)(toolName, input);
   return { sent, rows };
 }
 
@@ -94,8 +94,15 @@ check('the question text survives the wire truncation', () => {
 
 check('it is persisted exactly once', () => {
   const { rows } = run('AskUserQuestion', QUESTION);
-  const stored = rows.filter(r => r[4] === 'AskUserQuestion');
+  const stored = rows.filter(r => r[2] === 'AskUserQuestion');
   assert.strictEqual(stored.length, 1, `expected 1 DB row, got ${stored.length}`);
+});
+
+check('the call is stored with how much text the turn had produced (the offset T2 draws the timeline from)', () => {
+  const prior = 'Let me look at that first.';
+  const { rows } = run('AskUserQuestion', QUESTION, prior);
+  assert.strictEqual(rows.length, 1);
+  assert.strictEqual(rows[0][4], prior.length, `text_at was ${rows[0][4]}`);
 });
 
 check('an unknown future tool is forwarded too (no whitelist)', () => {
