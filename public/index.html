@@ -1419,6 +1419,9 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
   backdrop-filter: blur(7px);
 }
 .bots-strip.on { display: flex; }
+.engine-live { display: none; padding: 4px 14px; font-size: 12px; color: var(--text-dim); }
+.engine-live.on { display: block; }
+.engine-live.on::before { content: '\25CF'; color: var(--green); margin-right: 6px; }
 .bots-strip .bs-item {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 11.5px; padding: 4px 11px 4px 9px;
@@ -3888,6 +3891,9 @@ summary::-webkit-details-marker { display:none; }
       <button class="reply-preview-close" onclick="clearReply()" data-i18n-title="reply.cancel" title="Cancel reply">✕</button>
     </div>
     <div class="bots-strip" id="botsStrip"></div>
+    <!-- #154: a quiet subscription turn says it is alive. aria-live is off on purpose: the line is
+         rewritten every few seconds and would otherwise be read out each time. -->
+    <div class="engine-live" id="engineLive" role="status" aria-live="off"></div>
     <div class="iw">
       <button class="attach-btn" type="button" onclick="$i('filePickerInput').click()" data-i18n-title="attach.file" title="Attach file (📎)" data-i18n-aria="attach.file" aria-label="Attach file">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -5228,6 +5234,7 @@ const TRANSLATIONS = {
     'btn.close':'Закрити','bot.modal.label.ph':'Крипто-аналітик','bot.modal.desc.ph':'аналіз ринку криптовалют','bot.modal.prompt.ph':'Ти аналітик крипторинку...',
     'term.off.config':'Термінальні агенти вимкнені. Увімкніть їх у Конфігу: terminal.enabled = true — це навмисно вимкнено, бо термінал у браузері виконує команди на цій машині.','term.off.tmux':'На цьому хості немає tmux. Встановіть його (macOS: brew install tmux, Linux: apt install tmux), і термінальні агенти зʼявляться.','term.off.tunnel':'Активний публічний тунель — доступ до термінала заблоковано, поки він увімкнений.',
     'term.pane.btn':'Жива панель','term.pane.tab':'Жива панель','term.pane.title':'Відкрити живу панель Claude TUI цього чату — можна відповісти на інтерактивний запит просто в терміналі, не перериваючи хід.','term.pane.apihint':'Лише для рушія Subscription: рушій API запускає claude -p із закритим stdin, тож жодного PTY, до якого можна під’єднатися, не існує.','term.pane.none':'Для цього чату немає живої панелі. Вона зʼявляється, коли чат працює на рушії Subscription і вже виконав принаймні один хід.','term.state.enginePane':'жива панель рушія','term.state.noPane':'панелі немає',
+    'engine.alive.tool':'Агент працює — {tool} виконується вже {s} с, виводу ще немає','engine.alive.busy':'Агент працює — у чаті нічого нового вже {s} с (живий термінал показує більше)',
     'term.needinput.title':'Claude чекає на вашу відповідь','term.needinput.stale':'Питання в панелі вже інше — відповідь не надіслано. Відкрийте панель.','term.needinput.failed':'Не вдалося передати відповідь у панель. Відкрийте панель.','term.needinput.finish':'Цей варіант потребує вводу — завершіть його в живій панелі.','term.needinput.offline':'Немає з’єднання з сервером.','term.needinput.body':'Хід зупинився на інтерактивному запиті. Відповідайте просто в живій панелі — після цього хід продовжиться сам.','term.needinput.startup':'Сесія стартувала одразу в діалозі. Закрийте його в живій панелі, інакше ваше повідомлення потрапить у діалог, а не в поле вводу.','term.needinput.open':'Відповісти в живій панелі','term.needinput.dismiss':'Сховати','term.needinput.notif':'Потрібна ваша відповідь',
     'newtab.title':'Що відкрити?','newtab.chat':'Чат','newtab.chat.desc':'Звичайна розмова. Ботів кличте через @@','newtab.term':'Термінальний агент','newtab.term.desc':'Живий термінал CLI-агента у вкладці. Оберіть, кого запустити:','newtab.or':'або','term.tab':'термінал',
     'stream.gap':'Частину подій не показано — зʼєднання переривалось. Текст відповіді повний.',
@@ -5688,6 +5695,7 @@ const TRANSLATIONS = {
     'btn.close':'Close','bot.modal.label.ph':'Crypto Analyst','bot.modal.desc.ph':'crypto market analysis','bot.modal.prompt.ph':'You are a crypto market analyst...',
     'term.off.config':'Terminal agents are off. Turn them on in Config: terminal.enabled = true — it ships off on purpose, because a browser terminal runs commands on this machine.','term.off.tmux':'tmux is not installed on this host. Install it (macOS: brew install tmux, Linux: apt install tmux) and terminal agents appear.','term.off.tunnel':'A public tunnel is active — terminal access is blocked while it is running.',
     'term.pane.btn':'Live pane','term.pane.tab':'Live pane','term.pane.title':'Open this chat’s live Claude TUI — answer an interactive prompt right in the terminal, without killing the turn.','term.pane.apihint':'Subscription engine only: the API engine runs claude -p with stdin closed, so there is no PTY to attach to.','term.pane.none':'No live pane for this chat. One exists once the chat runs on the Subscription engine and has taken at least one turn.','term.state.enginePane':'engine pane','term.state.noPane':'no pane',
+    'engine.alive.tool':'Still working — {tool} has been running for {s}s with no output yet','engine.alive.busy':'Still working — nothing new in the chat for {s}s (the live pane shows more)',
     'term.needinput.title':'Claude is waiting for your answer','term.needinput.stale':'The question in the pane has changed — nothing was sent. Open the pane.','term.needinput.failed':'Could not send the answer to the pane. Open the pane.','term.needinput.finish':'This option needs input — finish it in the live pane.','term.needinput.offline':'Not connected to the server.','term.needinput.body':'The turn is paused on an interactive prompt. Answer it in the live pane and the turn carries on from there.','term.needinput.startup':'The session started straight into a dialog. Clear it in the live pane, or your message gets typed into the dialog instead of the prompt box.','term.needinput.open':'Answer in the live pane','term.needinput.dismiss':'Dismiss','term.needinput.notif':'Your answer is needed',
     'newtab.title':'What would you like to open?','newtab.chat':'Chat','newtab.chat.desc':'An ordinary conversation. Call bots with @@','newtab.term':'Terminal agent','newtab.term.desc':"A CLI agent's live terminal in a tab. Pick which one:",'newtab.or':'or','term.tab':'terminal',
     'stream.gap':'Some live activity was not shown — the connection dropped. The answer itself is complete.',
@@ -6148,6 +6156,7 @@ const TRANSLATIONS = {
     'btn.close':'Закрыть','bot.modal.label.ph':'Крипто-аналитик','bot.modal.desc.ph':'анализ рынка криптовалют','bot.modal.prompt.ph':'Ты аналитик крипторынка...',
     'term.off.config':'Терминальные агенты выключены. Включите их в Конфиге: terminal.enabled = true — они выключены намеренно, потому что терминал в браузере выполняет команды на этой машине.','term.off.tmux':'На этом хосте нет tmux. Установите его (macOS: brew install tmux, Linux: apt install tmux), и терминальные агенты появятся.','term.off.tunnel':'Активен публичный туннель — доступ к терминалу заблокирован, пока он включён.',
     'term.pane.btn':'Живая панель','term.pane.tab':'Живая панель','term.pane.title':'Открыть живой Claude TUI этого чата — ответить на интерактивный запрос прямо в терминале, не прерывая ход.','term.pane.apihint':'Только для движка Subscription: движок API запускает claude -p с закрытым stdin, поэтому подключаться не к чему — PTY нет.','term.pane.none':'Для этого чата нет живой панели. Она появляется, когда чат работает на движке Subscription и уже выполнил хотя бы один ход.','term.state.enginePane':'панель движка','term.state.noPane':'панели нет',
+    'engine.alive.tool':'Агент работает — {tool} выполняется уже {s} с, вывода пока нет','engine.alive.busy':'Агент работает — в чате ничего нового уже {s} с (живой терминал показывает больше)',
     'term.needinput.title':'Claude ждёт вашего ответа','term.needinput.stale':'Вопрос в панели уже другой — ответ не отправлен. Откройте панель.','term.needinput.failed':'Не удалось передать ответ в панель. Откройте панель.','term.needinput.finish':'Этот вариант требует ввода — завершите его в живой панели.','term.needinput.offline':'Нет соединения с сервером.','term.needinput.body':'Ход остановился на интерактивном запросе. Ответьте прямо в живой панели — после этого ход продолжится сам.','term.needinput.startup':'Сессия стартовала сразу в диалоге. Закройте его в живой панели, иначе ваше сообщение уйдёт в диалог, а не в поле ввода.','term.needinput.open':'Ответить в живой панели','term.needinput.dismiss':'Скрыть','term.needinput.notif':'Нужен ваш ответ',
     'newtab.title':'Что открыть?','newtab.chat':'Чат','newtab.chat.desc':'Обычный разговор. Ботов зовите через @@','newtab.term':'Терминальный агент','newtab.term.desc':'Живой терминал CLI-агента во вкладке. Выберите, кого запустить:','newtab.or':'или','term.tab':'терминал',
     'stream.gap':'Часть событий не показана — соединение прерывалось. Текст ответа полный.',
@@ -6608,6 +6617,7 @@ const TRANSLATIONS = {
     "btn.close":"Fermer","bot.modal.label.ph":"Analyste crypto","bot.modal.desc.ph":"analyse du marché des cryptomonnaies","bot.modal.prompt.ph":"Tu es analyste du marché crypto...",
     "term.off.config":"Les agents terminal sont désactivés. Activez-les dans la Config : terminal.enabled = true — c'est désactivé volontairement, car un terminal dans le navigateur exécute des commandes sur cette machine.","term.off.tmux":"tmux n'est pas installé sur cet hôte. Installez-le (macOS : brew install tmux, Linux : apt install tmux) et les agents terminal apparaîtront.","term.off.tunnel":"Un tunnel public est actif — l'accès au terminal est bloqué tant qu'il fonctionne.",
     "term.pane.btn":"Vue live","term.pane.tab":"Vue live","term.pane.title":"Ouvrir le TUI Claude en direct de ce chat — répondez à une invite interactive dans le terminal, sans interrompre le tour.","term.pane.apihint":"Moteur Subscription uniquement : le moteur API lance claude -p avec stdin fermé, il n’existe donc aucun PTY auquel se rattacher.","term.pane.none":"Aucune vue live pour ce chat. Elle apparaît dès que le chat tourne sur le moteur Subscription et a effectué au moins un tour.","term.state.enginePane":"vue du moteur","term.state.noPane":"aucune vue",
+    "engine.alive.tool":"Toujours en cours — {tool} s'exécute depuis {s} s, sans sortie pour l'instant","engine.alive.busy":"Toujours en cours — rien de nouveau dans le chat depuis {s} s (le terminal en direct en montre plus)",
     "term.needinput.title":"Claude attend votre réponse","term.needinput.stale":"La question a changé dans la vue live — rien n’a été envoyé. Ouvrez la vue.","term.needinput.failed":"Impossible d’envoyer la réponse à la vue live. Ouvrez la vue.","term.needinput.finish":"Cette option demande une saisie — terminez-la dans la vue live.","term.needinput.offline":"Pas de connexion au serveur.","term.needinput.body":"Le tour est en pause sur une invite interactive. Répondez-y dans la vue live et il reprend aussitôt.","term.needinput.startup":"La session a démarré directement sur une boîte de dialogue. Fermez-la dans la vue live, sinon votre message sera saisi dans le dialogue au lieu du champ de saisie.","term.needinput.open":"Répondre dans la vue live","term.needinput.dismiss":"Masquer","term.needinput.notif":"Votre réponse est attendue",
     "newtab.title":"Que voulez-vous ouvrir ?","newtab.chat":"Chat","newtab.chat.desc":"Une conversation ordinaire. Appelez les bots avec @@","newtab.term":"Agent terminal","newtab.term.desc":"Le terminal vivant d'un agent CLI dans un onglet. Choisissez :","newtab.or":"ou","term.tab":"terminal",
     "stream.gap":"Une partie de l'activité n'a pas été affichée — la connexion a été interrompue. La réponse elle-même est complète.",
@@ -6969,6 +6979,7 @@ const TRANSLATIONS = {
     "btn.close":"סגור","bot.modal.label.ph":"אנליסט קריפטו","bot.modal.desc.ph":"ניתוח שוק הקריפטו","bot.modal.prompt.ph":"אתה אנליסט שוק הקריפטו...",
     "term.off.config":"סוכני הטרמינל כבויים. הפעילו אותם בהגדרות: terminal.enabled = true — הם כבויים בכוונה, מפני שטרמינל בדפדפן מריץ פקודות על המחשב הזה.","term.off.tmux":"tmux אינו מותקן על מארח זה. התקינו אותו (macOS: brew install tmux, Linux: apt install tmux) וסוכני הטרמינל יופיעו.","term.off.tunnel":"מנהרה ציבורית פעילה — הגישה לטרמינל חסומה כל עוד היא פועלת.",
     "term.pane.btn":"חלונית חיה","term.pane.tab":"חלונית חיה","term.pane.title":"פתיחת ה‑TUI החי של Claude בצ׳אט הזה — אפשר לענות על שאלה אינטראקטיבית ישירות בטרמינל, בלי לעצור את התור.","term.pane.apihint":"רק במנוע Subscription: מנוע ה‑API מריץ claude ‎-p‎ כאשר stdin סגור, ולכן אין PTY להתחבר אליו.","term.pane.none":"אין חלונית חיה לצ׳אט הזה. היא נוצרת כשהצ׳אט רץ על מנוע Subscription ולאחר שביצע לפחות תור אחד.","term.state.enginePane":"חלונית המנוע","term.state.noPane":"אין חלונית",
+    "engine.alive.tool":"עדיין עובד — {tool} רץ כבר {s} שניות, בלי פלט עדיין","engine.alive.busy":"עדיין עובד — אין חדש בצ'אט כבר {s} שניות (הטרמינל החי מציג יותר)",
     "term.needinput.title":"Claude ממתין לתשובה שלכם","term.needinput.stale":"השאלה בחלונית השתנתה — לא נשלח דבר. פתחו את החלונית.","term.needinput.failed":"לא ניתן היה לשלוח את התשובה לחלונית. פתחו את החלונית.","term.needinput.finish":"אפשרות זו דורשת קלט — השלימו אותה בחלונית החיה.","term.needinput.offline":"אין חיבור לשרת.","term.needinput.body":"התור עצר על שאלה אינטראקטיבית. ענו עליה בחלונית החיה והתור ימשיך משם.","term.needinput.startup":"הסשן עלה ישר לתוך תיבת דו־שיח. סגרו אותה בחלונית החיה, אחרת ההודעה שלכם תיכתב לתוך הדו־שיח במקום לשדה הקלט.","term.needinput.open":"לענות בחלונית החיה","term.needinput.dismiss":"הסתרה","term.needinput.notif":"נדרשת תשובה שלכם",
     "newtab.title":"מה לפתוח?","newtab.chat":"צ׳אט","newtab.chat.desc":"שיחה רגילה. קראו לבוטים עם @@","newtab.term":"סוכן טרמינל","newtab.term.desc":"טרמינל חי של סוכן CLI בלשונית. בחרו את מי:","newtab.or":"או","term.tab":"טרמינל",
     "stream.gap":"חלק מהפעילות לא הוצג — החיבור נותק. התשובה עצמה מלאה.",
@@ -8452,7 +8463,7 @@ function handleWsMsg(d) {
       // the only other writer of this flag, so without this a turn that finishes
       // while its history is already loaded (no tab switch, no reload) leaves an
       // undelivered clarification badge reading "pending" after the task actually ended.
-      if (tabId === currentSessionId) _curSessionTaskRunning = false;
+      if (tabId === currentSessionId) { _curSessionTaskRunning = false; clearEngineAlive(); }
       // gitStatus rides the `done` frame so the branch chip updates without an
       // extra round trip — only meaningful for the tab currently on screen.
       if (tabId === currentSessionId && d.gitStatus !== undefined) _renderGitStatus(d.gitStatus);
@@ -8758,7 +8769,7 @@ function handleWsMsg(d) {
       // error is the exception: it rejects a NEW message because the queue is full,
       // while the turn already running keeps going. Clearing the flag there would age
       // a clarification that is still genuinely pending into an "expired" badge.
-      if (tabId === currentSessionId && !d.queueRejected) _curSessionTaskRunning = false;
+      if (tabId === currentSessionId && !d.queueRejected) { _curSessionTaskRunning = false; clearEngineAlive(); }
       // A rejected message is not a failed run: the composer cleared the text before
       // sending, so hand it back rather than leaving the user to retype it. Only if
       // they have not already started typing something else.
@@ -8832,6 +8843,16 @@ function handleWsMsg(d) {
     // stopped. Nothing is broken and the turn is still alive — it just needs a
     // human. Surface it with a one-click route into the live pane, where the
     // question can be answered in the terminal that is asking it.
+    // ─── A subscription turn is quiet but alive (#154) ──────────────────────
+    // The chat is built from the transcript, which the CLI appends per COMPLETED message,
+    // so a long message or a long tool run shows nothing until it ends. The engine sends
+    // this state-only frame while it is silent; `alive:false` clears it the moment the
+    // transcript grows again or the turn ends. Painted for the visible tab only — the
+    // next frame (a few seconds) repaints it after a tab switch.
+    case 'engine_alive':
+      if (!isVisible) break;
+      if (d.alive === false) clearEngineAlive(); else paintEngineAlive(d);
+      break;
     case 'input_needed': {
       const ts = getTS(tabId);
       ts._inputNeeded = d;
@@ -9613,10 +9634,34 @@ function clearBotsStrip() { _turnBots = []; _turnStates = {}; renderBotsStrip();
 // so the strip reflects THIS tab's own bots-turn state instead of whatever was left
 // showing from whichever tab last received a bots_turn/bot_state WS event.
 function restoreBotsStrip(tabId) {
+  // The liveness line belongs to the tab it was painted for; the new tab's own next frame repaints it.
+  clearEngineAlive();
   const ts = tabId ? getTS(tabId) : null;
   _turnBots = ts?.turnBots || [];
   _turnStates = ts?.turnStates || {};
   renderBotsStrip();
+}
+
+// "Still working" line for a quiet subscription turn (#154). The server sends a frame every
+// few seconds while the chat is silent; if they stop (a dropped socket, a finished turn whose
+// clearing frame was lost) the line fades by itself instead of claiming work forever.
+let _engineAliveTimer = null;
+const ENGINE_ALIVE_STALE_MS = 20000;
+function clearEngineAlive() {
+  clearTimeout(_engineAliveTimer); _engineAliveTimer = null;
+  const el = $i('engineLive'); if (!el) return;
+  el.classList.remove('on'); el.textContent = '';
+}
+function paintEngineAlive(d) {
+  const el = $i('engineLive'); if (!el) return;
+  const secs = Math.max(1, Math.round((Number(d && d.silentMs) || 0) / 1000));
+  const tools = Array.isArray(d && d.tools) ? d.tools.filter(x => typeof x === 'string' && x).slice(0, 3) : [];
+  el.textContent = tools.length
+    ? t('engine.alive.tool').replace('{tool}', tools.join(', ')).replace('{s}', secs)
+    : t('engine.alive.busy').replace('{s}', secs);
+  el.classList.add('on');
+  clearTimeout(_engineAliveTimer);
+  _engineAliveTimer = setTimeout(clearEngineAlive, ENGINE_ALIVE_STALE_MS);
 }
 
 // ─── Bots ────────────────────────────────────────────────────────────────────

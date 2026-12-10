@@ -32,6 +32,7 @@ const crypto = require('node:crypto');
 const { findClaudeBin, cleanSessionName } = require('./claude-cli');
 const { agentsMdPreamble } = require('./agents-md');
 const { seedClaudeFirstRun, SKIP_BYPASS_WARNING_SETTINGS } = require('./claude-firstrun');
+const runContinuation = require('./run-continuation');
 // ONE definition of the socket name, imported — never a second copy of the string.
 const { TMUX_SOCKET } = require('./terminal-bridge');
 
@@ -89,6 +90,16 @@ const SPAWN_PROMPT_WAIT_MS = parseInt(process.env.CLAUDE_STARTUP_PROMPT_WAIT_MS 
 // nothing. The messages stay queued either way — the caller's finally block runs
 // them as the next turn.
 const INJECT_MAX_FAILS = 3;
+// Consecutive silent polls (spinner gone AND no new transcript bytes) after which a turn
+// that already produced output is closed even without an end-of-turn record — the net
+// under a missed or unparseable `stop_reason`. 12 polls = ~18 s. It is NOT applied while
+// a tool call the transcript opened is still unanswered (#156). The env var is a test
+// hook (a 4-poll net lets the suite stay under a minute), not a tuning knob.
+const QUIET_NET_POLLS = parseInt(process.env.CLAUDE_QUIET_POLLS || '12', 10) || 12;
+// A turn the chat has heard nothing from for this many polls says so (#154): one
+// `engine_alive` frame every ALIVE_EVERY_POLLS while it stays silent. ~9 s / ~4.5 s.
+const ALIVE_AFTER_POLLS = 6;
+const ALIVE_EVERY_POLLS = 3;
 
 // ─── tmux socket ─────────────────────────────────────────────────────────────
 // The interactive engine's sessions (`ccs-<id>`) live on the SAME private tmux
@@ -746,6 +757,65 @@ function startEngineIdleReaper(opts = {}) {
   return timer;
 }
 
+// ─── What the transcript says about the turn (#156, #154) ─────────────────────
+// A tool call the transcript has opened and nothing has answered yet. `tool_use` blocks sit
+// in `assistant` records and their `tool_result` in `user` records, paired by id — checked
+// on CLI 2.1.337, where every result in a real transcript matched an earlier call. While
+// one is outstanding the TUI is doing something the transcript will not describe until it
+// ends (a silent build, a subagent, a command that waits for input), so "no new bytes" does
+// not mean "done". `open` is a Map(id -> tool name), mutated.
+function trackToolCalls(open, rec) {
+  const blocks = rec && rec.message && rec.message.content;
+  if (!(open instanceof Map) || !Array.isArray(blocks)) return open;
+  if (rec.type === 'assistant') {
+    for (const b of blocks) if (b && b.type === 'tool_use' && b.id) open.set(b.id, String(b.name || 'tool'));
+  } else if (rec.type === 'user') {
+    for (const b of blocks) if (b && b.type === 'tool_result' && b.tool_use_id) open.delete(b.tool_use_id);
+  }
+  return open;
+}
+
+function openToolNames(open) {
+  return open instanceof Map ? [...new Set(open.values())] : [];
+}
+
+// May the quiet-poll safety net close the turn this poll? 'wait' = not yet, 'hold' = it
+// would have, but a tool call is still unanswered, 'finish'. Gating on "the pane reads
+// idle" would add nothing: `quietPolls` only climbs while the pane is NOT busy, so the net
+// was always gated on that — and a long foreground command is exactly where the busy
+// detector can read idle. The transcript is the signal that can tell a silent command from
+// a finished turn. The caller turns a 'hold' into 'finish' when the tmux session is gone:
+// nothing is left to wait for, and the idle watchdog is the only other way out.
+function quietNetVerdict({ sawOutput, quietPolls, graceP = 0, openTools = 0, netPolls = QUIET_NET_POLLS } = {}) {
+  if (!sawOutput || !(quietPolls >= netPolls + graceP)) return 'wait';
+  return openTools > 0 ? 'hold' : 'finish';
+}
+
+// A sentence for the user when the turn ended while background shells it started may still
+// be running, or null when nothing is. Reads the SAME turn-level debt the API engine's
+// nudge reads (run-continuation.js). Unlike a headless run the TUI does NOT lose such a
+// shell with the turn: when it finishes the pane starts a turn of its own, and that
+// follow-up is not streamed into this chat. Written as a real status line (`---` fence)
+// so the SPA does not stamp its own Done badge over the warning.
+function describeBackgroundForPane(outstanding) {
+  const n = Number(outstanding) || 0;
+  if (n <= 0) return null;
+  return `\n\n---\n⚠️ **Background work may still be running** — ${n} background task${n === 1 ? '' : 's'} started in this turn ` +
+    `${n === 1 ? 'was' : 'were'} not collected. When ${n === 1 ? 'it finishes' : 'they finish'} the live pane carries on by itself, and that follow-up does not appear in this chat. ` +
+    'Open the live pane to watch it, or press “⤵ Catch up” afterwards to pull it in.\n';
+}
+
+// A sentence for the user when the turn was closed by the quiet-poll net instead of an
+// end-of-turn record, or null for any other ending. That ending means the transcript never
+// said the turn was over; if the pane is in fact still working, its output will not reach
+// the chat. Said out loud so the two causes in #156 can be told apart.
+function describeQuietNetExit(exitReason, quietMs) {
+  if (exitReason !== 'quiet') return null;
+  const secs = Math.max(1, Math.round((Number(quietMs) || 0) / 1000));
+  return `\n\n---\n⚠️ **Turn closed without an end-of-turn record** — the transcript was silent for ${secs} s and never reported the turn as finished. ` +
+    'If the live pane is still working, what it does next will not appear here: press “⤵ Catch up” when it is done to pull it in.\n';
+}
+
 // Run one message through the persistent interactive tmux session.
 // Params: same object as server.js runCliSingle — uses prompt, systemPrompt, model,
 // mode, ws, sessionId, abortController, claudeSessionId, workdir, tabId; ignores the rest.
@@ -802,6 +872,7 @@ async function runInteractiveSingle(params) {
   // used to leave the browser showing "waiting for your answer" over a dead turn,
   // because the client clears it only on input_resolved or on the next send.
   let awaitAnnounced = false;       // 'input_needed' already sent for the prompt now on screen
+  let aliveShown = false;           // an 'engine_alive' line is on screen — the finally below must clear it (#154)
   let firstRunSeed = null;          // what claude-firstrun.js did before this spawn, for the error text
 
   try {
@@ -1007,6 +1078,11 @@ async function runInteractiveSingle(params) {
     let announcedKey = null;          // promptOptions().key of the prompt last announced
     let shapeKey = null, shapePolls = 0;
     let busyReason = null;            // which paneBusy signal fired last poll — named in the idle-timeout error (#130)
+    const openTools = new Map();      // tool calls the transcript opened and has not answered (#156)
+    const bgState = runContinuation.newBackgroundState(); // background shells started and not collected (#156)
+    let exitReason = 'end_turn';      // which door the loop left through — the net below overrides it (#156)
+    let lastBytesAt = start;          // last time the transcript grew — the chat's own notion of "silent" (#154)
+    let lastAliveAt = 0;
 
     while (true) {
       await sleep(POLL_MS);
@@ -1014,7 +1090,7 @@ async function runInteractiveSingle(params) {
       if (abortController?.signal?.aborted) {
         // Interrupt the turn, keep the tmux session alive
         try { spawnSync('tmux', tmuxArgs(['send-keys', '-t', name, 'Escape']), { stdio: 'ignore' }); } catch {}
-        return { cid, completed: false, resultMeta: { durationMs: Date.now() - start }, fullText, fullThinking, toolEvents };
+        return { cid, completed: false, resultMeta: { durationMs: Date.now() - start, exitReason: 'aborted' }, fullText, fullThinking, toolEvents };
       }
 
       if (Date.now() - lastActivityAt > IDLE_TIMEOUT_MS) {
@@ -1022,13 +1098,16 @@ async function runInteractiveSingle(params) {
         // Say whether the pane still LOOKED busy: a turn the TUI finished long ago but
         // that a busy signal held open is a detector bug to report (#130), not a slow agent.
         const held = busyReason ? ` The pane still looked busy (${busyReason}).` : '';
-        wsSend({ type: 'error', error: `interactive engine timed out — no activity for ${mins} min (idle). Raise CLAUDE_IDLE_TIMEOUT_MS to allow longer silences.${held}` });
-        return { cid, completed: false, resultMeta: { durationMs: Date.now() - start }, fullText, fullThinking, toolEvents };
+        // A tool call with no result is the other thing that holds a quiet turn open (#156):
+        // a command that runs longer than this is waited on, not abandoned — until here.
+        const waiting = openTools.size ? ` The transcript still shows ${openTools.size} tool call${openTools.size === 1 ? '' : 's'} without a result (${openToolNames(openTools).join(', ')}).` : '';
+        wsSend({ type: 'error', error: `interactive engine timed out — no activity for ${mins} min (idle). Raise CLAUDE_IDLE_TIMEOUT_MS to allow longer silences.${held}${waiting}` });
+        return { cid, completed: false, resultMeta: { durationMs: Date.now() - start, exitReason: 'idle_timeout' }, fullText, fullThinking, toolEvents };
       }
       if (HARD_CAP_MS > 0 && Date.now() - start > HARD_CAP_MS) {
         const mins = Math.round(HARD_CAP_MS / 60000);
         wsSend({ type: 'error', error: `interactive engine timed out — exceeded hard cap of ${mins} min (CLAUDE_HARD_CAP_MS).` });
-        return { cid, completed: false, resultMeta: { durationMs: Date.now() - start }, fullText, fullThinking, toolEvents };
+        return { cid, completed: false, resultMeta: { durationMs: Date.now() - start, exitReason: 'hard_cap' }, fullText, fullThinking, toolEvents };
       }
 
       // Locate transcript lazily — file may not exist until the first reply starts
@@ -1064,7 +1143,11 @@ async function runInteractiveSingle(params) {
             if (!line.trim()) continue;
             let rec;
             try { rec = JSON.parse(line); } catch { continue; }
-            if (rec.type !== 'assistant') continue; // ignore user/system/attachment records
+            // Tool results live in `user` records: they close the calls `assistant` records
+            // opened, which is all this loop needs from them (#156). Everything else —
+            // typed text, system, attachment records — is still ignored.
+            trackToolCalls(openTools, rec);
+            if (rec.type !== 'assistant') continue;
             const blocks = rec.message?.content;
             if (Array.isArray(blocks)) {
               for (const block of blocks) {
@@ -1079,6 +1162,7 @@ async function runInteractiveSingle(params) {
                 } else if (block.type === 'tool_use') {
                   const input = JSON.stringify(block.input || {}).substring(0, 600);
                   toolEvents.push({ name: block.name, input });
+                  runContinuation.applyBackgroundTool(bgState, block.name, block.input);
                   sawOutput = true;
                   wsSend({ type: 'tool', tool: block.name, input });
                 }
@@ -1099,6 +1183,13 @@ async function runInteractiveSingle(params) {
             else if (_sr) endTurnSeen = true;
           }
         }
+      }
+
+      // The transcript grew: the chat is hearing from the turn again, so a "still working"
+      // line from the quiet stretch before it is stale (#154).
+      if (gotNewBytes) {
+        lastBytesAt = Date.now();
+        if (aliveShown) { aliveShown = false; wsSend({ type: 'engine_alive', alive: false }); }
       }
 
       const pane = capturePane(name);
@@ -1266,7 +1357,25 @@ async function runInteractiveSingle(params) {
       // reports the turn DONE while the TUI is still blocked — after which the next web
       // message gets pasted into the open widget instead of into the prompt box.
       const graceP = awaitAnnounced ? Math.ceil(AWAIT_GRACE_MS / POLL_MS) : 0;
-      if (sawOutput && quietPolls >= 12 + graceP) break;
+      let verdict = quietNetVerdict({ sawOutput, quietPolls, graceP, openTools: openTools.size });
+      // Asked only when the net would otherwise be held: a dead pane never answers.
+      if (verdict === 'hold' && !tmuxHasSession(name)) verdict = 'finish';
+      if (verdict === 'finish') { exitReason = 'quiet'; break; }
+
+      // The chat is fed from the transcript, which the CLI appends per COMPLETED message,
+      // so a long message or tool run shows nothing until it ends while the pane has moved
+      // on (#154). Say that the turn is alive instead of letting the chat look frozen: one
+      // small frame every few polls, only once the chat has been silent a while, only while
+      // the pane reads busy or a tool call is open — and not while a prompt banner already
+      // explains the silence. It carries state, not pane text: the pane is never the
+      // primary signal, because its wording changes between CLI versions.
+      const silentMs = Date.now() - lastBytesAt;
+      if (!awaitAnnounced && (busy || openTools.size) && silentMs >= ALIVE_AFTER_POLLS * POLL_MS
+          && Date.now() - lastAliveAt >= ALIVE_EVERY_POLLS * POLL_MS) {
+        lastAliveAt = Date.now();
+        aliveShown = true;
+        wsSend({ type: 'engine_alive', alive: true, busy, reason: busyReason, silentMs, tools: openToolNames(openTools) });
+      }
 
       // Dead-end guard: zero output AND spinner gone for ~30s — the message never
       // registered with the TUI; fail fast instead of waiting out the idle timeout.
@@ -1274,11 +1383,22 @@ async function runInteractiveSingle(params) {
       // animating) or writes a record (sawOutput), so neither trips this.
       if (!sawOutput && quietPolls >= 20 + graceP) {
         wsSend({ type: 'error', error: 'interactive session went idle without producing a reply' });
-        return { cid, completed: false, resultMeta: { durationMs: Date.now() - start }, fullText, fullThinking, toolEvents };
+        return { cid, completed: false, resultMeta: { durationMs: Date.now() - start, exitReason: 'no_reply' }, fullText, fullThinking, toolEvents };
       }
     }
 
-    return { cid, completed: true, resultMeta: { durationMs: Date.now() - start }, fullText, fullThinking, toolEvents };
+    // Honest endings (#156): background shells the turn left running, and a turn the quiet
+    // net closed without the transcript ever saying it was over. Both are appended to
+    // fullText as well, so the saved history carries them like any other text.
+    for (const notice of [
+      describeQuietNetExit(exitReason, Date.now() - lastBytesAt),
+      describeBackgroundForPane(runContinuation.backgroundOutstanding(bgState)),
+    ]) {
+      if (!notice) continue;
+      fullText += notice;
+      wsSend({ type: 'text', text: notice });
+    }
+    return { cid, completed: true, resultMeta: { durationMs: Date.now() - start, exitReason }, fullText, fullThinking, toolEvents };
   } catch (e) {
     wsSend({ type: 'error', error: 'interactive engine error: ' + (e?.message || String(e)) });
     return { cid, completed: false, resultMeta: { durationMs: Date.now() - start }, fullText, fullThinking, toolEvents };
@@ -1289,6 +1409,9 @@ async function runInteractiveSingle(params) {
     // engine also sends input_resolved for a transient blip mid-turn, so only this
     // edge may forget which questions were already answered from a button (#131).
     if (typeof onPromptState === 'function') { try { onPromptState(null, { turnEnded: true }); } catch {} }
+    // ...and neither may a "still working" line (#154): the chat clears it on done/error as
+    // well, but a second window or a lost frame would otherwise keep claiming work.
+    if (aliveShown) { aliveShown = false; wsSend({ type: 'engine_alive', alive: false }); }
     // The idle clock starts when the turn ENDS, not when the pane was spawned — a
     // long first turn must never count as idle time. Skipped if the pane died.
     if (tmuxHasSession(name)) setTmuxEnv(name, 'CCS_LAST_TURN', String(Date.now()));
@@ -1383,4 +1506,4 @@ function catchUpFromTranscript({ cid, startOffset = 0 } = {}) {
   return out;
 }
 
-module.exports = { runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, tmuxName, listOrphanedDefaultSocketSessions, paneAwaitingInput, paneAwaitingSelection, promptOptions, answerPrompt, paneBusy, paneBusyReason, promptExcerpt, buildInteractiveCommand, tmuxLaunchCommand, ENGINE_IDLE_KILL_MS, listEngineSessions, engineSessionClients, engineSessionId, touchEngineSession, reapIdleEngineSessions, startEngineIdleReaper };
+module.exports = { trackToolCalls, openToolNames, quietNetVerdict, describeBackgroundForPane, describeQuietNetExit, QUIET_NET_POLLS, runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, tmuxName, listOrphanedDefaultSocketSessions, paneAwaitingInput, paneAwaitingSelection, promptOptions, answerPrompt, paneBusy, paneBusyReason, promptExcerpt, buildInteractiveCommand, tmuxLaunchCommand, ENGINE_IDLE_KILL_MS, listEngineSessions, engineSessionClients, engineSessionId, touchEngineSession, reapIdleEngineSessions, startEngineIdleReaper };
