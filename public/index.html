@@ -3824,6 +3824,10 @@ summary::-webkit-details-marker { display:none; }
              data-i18n-ph="term.send.ph" placeholder="Send a line to the terminal…"
              data-i18n-aria="term.send.ph" aria-label="Send a line to the terminal"
              onkeydown="if(event.key==='Enter'){event.preventDefault();sendToTerminal()}">
+      <!-- #153: copy the last lines from xterm's own buffer. A visible control, not only a
+           context-menu entry: iOS Safari does not reliably fire `contextmenu` on a long press. -->
+      <button id="termCopyBtn" class="bg" type="button" onclick="copyTerminalTail()" data-i18n-title="term.copyTail.title" title="Copy the last lines of the terminal"
+              data-i18n-aria="term.copyTail.title" aria-label="Copy the last lines of the terminal">&#x1F4CB;</button>
       <button id="termSendBtn" class="bg" onclick="sendToTerminal()" data-i18n-title="term.send.title" title="Send (Enter)"
               data-i18n-aria="term.send.title" aria-label="Send to terminal">&#x27A4;</button>
     </div>
@@ -5234,6 +5238,7 @@ const TRANSLATIONS = {
     'sec.bots':'Боти','bots.hint':'Учасники цього проєкту. Згадайте бота через @@ у повідомленні.','bot.add.new':'Створити бота','bot.add.btn':'Створити','bot.use.title':'Вставити згадку','bot.modal.add.title':'Новий бот','bot.modal.edit.title':'Редагувати бота','bot.modal.label.label':'Ім\'я','bot.modal.handle.hint':'Звертання у чаті:','bot.modal.avatar.label':'Емодзі','bot.modal.desc.label':'Призначення','bot.modal.desc.hint':'Одним рядком. Це бачать інші боти, щоб знати, кому передати роботу.','bot.modal.model.label':'Модель','bot.model.inherit':'Як у чаті','bot.modal.prompt.label':'Системний промпт','bot.modal.prompt.hint':'Хто цей бот і як він працює. До 8000 символів.','bot.err.label':'Вкажіть імʼя бота','bot.del.confirm':'Видалити бота','bot.del.note':'Його минулі повідомлення лишаться, а звертання більше ніколи не дістанеться іншому боту.','bot.deleted':'видалений бот','toast.bot_added':'✓ Бота створено','toast.bot_updated':'✓ Бота оновлено','toast.bot_deleted':'✓ Бота видалено','bot.modal.global.label':'Доступний у всіх проєктах','bot.modal.global.hint':'Роль на кшталт програміста потрібна скрізь. Увімкніть — і бот зʼявиться в кожному проєкті без окремого додавання.','bot.modal.also_in':'Також у проєктах:','bot.modal.delete':'Видалити бота','bot.global.badge':'Доступний у всіх проєктах','bot.unlink.title':'Прибрати з цього проєкту','bot.unlink.confirm':'Прибрати з цього проєкту','bot.unlink.note':'Бот лишиться в інших проєктах, його повідомлення нікуди не зникнуть.','bot.del.everywhere':'Він доступний у всіх проєктах — зникне звідусіль.','bot.del.in_n':'Він доступний у {n} проєктах — зникне з усіх.','toast.bot_unlinked':'✓ Прибрано з проєкту','bots.import.title':'Імпортувати ботів з JSON файлу','bots.export.title':'Експортувати ботів у JSON файл','bots.import.conflict':'Ботів із такими звертаннями вже є: {n}. Перезаписати їх даними з файлу? Локальні зміни в них буде втрачено.','toast.bots_imported':'✓ Імпортовано ботів: {n}, пропущено: {s}','toast.bots_import_err':'Не вдалося імпортувати: ','toast.bots_import_parse':'Файл не є коректним JSON','toast.bots_import_empty':'У файлі немає жодного бота','toast.bots_import_reserved':'Пропущено через видалених ботів: {n} ({list}) — ці звертання зарезервовані назавжди','toast.bots_export_err':'Не вдалося експортувати ботів','toast.bots_export_empty':'Немає кого експортувати','at.group.bots':'Боти','at.group.files':'Файли',
     'term.open.title':'Відкрити живий термінал цього агента у вкладці','term.kill':'Завершити','term.killConfirm':'Завершити цю термінальну сесію? Розмову можна буде відновити пізніше.','term.unavailable':'Термінальні сесії недоступні','term.state.attached':'підключено','term.state.started':'запущено','term.state.restored':'відновлено','term.state.restoredLast':'відновлено останню розмову агента','term.state.restoreFailed':'відновлювати не було чого — почато заново','term.state.exited':'агент завершився','term.state.error':'помилка','term.state.disconnected':'з’єднання втрачено — перепідключення...','term.state.reconnecting':'перепідключення...','term.paste.title':'Вставити в термінал','term.paste.notarget':'Немає відкритого термінала для вставки','term.paste.notconnected':'Термінал не підключений','term.paste.done':'Вставлено в термінал','term.refresh.title':'Перепідключити цей термінал','term.send.ph':'Надіслати рядок у термінал…','term.send.title':'Надіслати (Enter)','term.menu.copy':'Копіювати','term.menu.paste':'Вставити','term.menu.selectAll':'Виділити все','term.menu.copyOnSelect':'Копіювати при виділенні','term.select.hint':'Shift+перетягування виділяє текст, коли програма перехоплює мишу','term.paste.denied':'Браузер не дав доступ до буфера обміну — вставте через Ctrl+V у полі нижче','term.keys.aria':'Клавіші термінала',
     'term.menu.find':'Знайти…',
+    'term.menu.copyTail':'Копіювати останні рядки','term.copyTail.title':'Копіювати останні рядки термінала','term.copyTail.done':'Скопійовано останні рядки','term.copyTail.empty':'У терміналі ще немає тексту','term.copyTail.failed':'Не вдалося скопіювати — браузер не дав доступ до буфера обміну',
     'term.find.ph':'Знайти в цій панелі…',
     'term.find.prev':'Попередній збіг (Shift+Enter)',
     'term.find.next':'Наступний збіг (Enter)',
@@ -5693,6 +5698,7 @@ const TRANSLATIONS = {
     'sec.bots':'Bots','bots.hint':'Participants in this project. Mention one with @@ in a message.','bot.add.new':'Create bot','bot.add.btn':'Create','bot.use.title':'Insert mention','bot.modal.add.title':'New bot','bot.modal.edit.title':'Edit bot','bot.modal.label.label':'Name','bot.modal.handle.hint':'Addressed in chat as:','bot.modal.avatar.label':'Emoji','bot.modal.desc.label':'Purpose','bot.modal.desc.hint':'One line. Other bots see this, so they know who to hand work to.','bot.modal.model.label':'Model','bot.model.inherit':'Same as chat','bot.modal.prompt.label':'System prompt','bot.modal.prompt.hint':'Who this bot is and how it works. Up to 8000 characters.','bot.err.label':'Give the bot a name','bot.del.confirm':'Delete bot','bot.del.note':'Its past messages stay, and its handle can never be taken by another bot.','bot.deleted':'deleted bot','toast.bot_added':'✓ Bot created','toast.bot_updated':'✓ Bot updated','toast.bot_deleted':'✓ Bot deleted','bot.modal.global.label':'Available in every project','bot.modal.global.hint':'A role like a programmer is wanted everywhere. Turn this on and the bot shows up in every project without being added to each one.','bot.modal.also_in':'Also in projects:','bot.modal.delete':'Delete bot','bot.global.badge':'Available in every project','bot.unlink.title':'Remove from this project','bot.unlink.confirm':'Remove from this project','bot.unlink.note':'The bot stays in other projects and keeps all of its messages.','bot.del.everywhere':'It is available in every project and will disappear from all of them.','bot.del.in_n':'It is available in {n} projects and will disappear from all of them.','toast.bot_unlinked':'✓ Removed from project','bots.import.title':'Import bots from a JSON file','bots.export.title':'Export bots to a JSON file','bots.import.conflict':'{n} of these handles already exist here. Overwrite them from the file? Local edits to those bots will be lost.','toast.bots_imported':'✓ Imported {n} bots, skipped {s}','toast.bots_import_err':'Could not import: ','toast.bots_import_parse':'That file is not valid JSON','toast.bots_import_empty':'No bots in that file','toast.bots_import_reserved':'Skipped {n} handle(s) belonging to deleted bots ({list}) — those are reserved forever','toast.bots_export_err':'Could not export the bots','toast.bots_export_empty':'Nothing to export','at.group.bots':'Bots','at.group.files':'Files',
     'term.open.title':"Open this agent's live terminal in a tab",'term.kill':'Kill','term.killConfirm':'Kill this terminal session? The conversation can be resumed later.','term.unavailable':'Terminal sessions are unavailable','term.state.attached':'attached','term.state.started':'started','term.state.restored':'restored','term.state.restoredLast':"restored the agent's last conversation",'term.state.restoreFailed':'nothing to resume — started fresh','term.state.exited':'agent exited','term.state.error':'error','term.state.disconnected':'connection lost — reconnecting…','term.state.reconnecting':'reconnecting…','term.paste.title':'Paste into terminal','term.paste.notarget':'No open terminal to paste into','term.paste.notconnected':'Terminal is not connected','term.paste.done':'Pasted into terminal','term.refresh.title':'Reconnect this terminal','term.send.ph':'Send a line to the terminal…','term.send.title':'Send (Enter)','term.menu.copy':'Copy','term.menu.paste':'Paste','term.menu.selectAll':'Select all','term.menu.copyOnSelect':'Copy on select','term.select.hint':'Shift+drag selects text when the app uses the mouse','term.paste.denied':'The browser refused clipboard access — paste with Ctrl+V in the line below','term.keys.aria':'Terminal keys',
     'term.menu.find':'Find…',
+    'term.menu.copyTail':'Copy last lines','term.copyTail.title':'Copy the last lines of the terminal','term.copyTail.done':'Copied the last lines','term.copyTail.empty':'The terminal has no text yet','term.copyTail.failed':'Could not copy — the browser refused clipboard access',
     'term.find.ph':'Find in this pane…',
     'term.find.prev':'Previous match (Shift+Enter)',
     'term.find.next':'Next match (Enter)',
@@ -6152,6 +6158,7 @@ const TRANSLATIONS = {
     'sec.bots':'Боты','bots.hint':'Участники этого проекта. Упомяните бота через @@ в сообщении.','bot.add.new':'Создать бота','bot.add.btn':'Создать','bot.use.title':'Вставить упоминание','bot.modal.add.title':'Новый бот','bot.modal.edit.title':'Редактировать бота','bot.modal.label.label':'Имя','bot.modal.handle.hint':'Обращение в чате:','bot.modal.avatar.label':'Эмодзи','bot.modal.desc.label':'Назначение','bot.modal.desc.hint':'Одной строкой. Это видят другие боты, чтобы знать, кому передать работу.','bot.modal.model.label':'Модель','bot.model.inherit':'Как в чате','bot.modal.prompt.label':'Системный промпт','bot.modal.prompt.hint':'Кто этот бот и как он работает. До 8000 символов.','bot.err.label':'Укажите имя бота','bot.del.confirm':'Удалить бота','bot.del.note':'Его прошлые сообщения останутся, а обращение больше никогда не достанется другому боту.','bot.deleted':'удалённый бот','toast.bot_added':'✓ Бот создан','toast.bot_updated':'✓ Бот обновлён','toast.bot_deleted':'✓ Бот удалён','bot.modal.global.label':'Доступен во всех проектах','bot.modal.global.hint':'Роль вроде программиста нужна везде. Включите — и бот появится в каждом проекте без отдельного добавления.','bot.modal.also_in':'Также в проектах:','bot.modal.delete':'Удалить бота','bot.global.badge':'Доступен во всех проектах','bot.unlink.title':'Убрать из этого проекта','bot.unlink.confirm':'Убрать из этого проекта','bot.unlink.note':'Бот останется в других проектах, его сообщения никуда не денутся.','bot.del.everywhere':'Он доступен во всех проектах — исчезнет отовсюду.','bot.del.in_n':'Он доступен в {n} проектах — исчезнет из всех.','toast.bot_unlinked':'✓ Убран из проекта','bots.import.title':'Импортировать ботов из JSON файла','bots.export.title':'Экспортировать ботов в JSON файл','bots.import.conflict':'Ботов с такими обращениями уже есть: {n}. Перезаписать их данными из файла? Локальные изменения в них будут потеряны.','toast.bots_imported':'✓ Импортировано ботов: {n}, пропущено: {s}','toast.bots_import_err':'Не удалось импортировать: ','toast.bots_import_parse':'Файл не является корректным JSON','toast.bots_import_empty':'В файле нет ни одного бота','toast.bots_import_reserved':'Пропущено из-за удалённых ботов: {n} ({list}) — эти обращения зарезервированы навсегда','toast.bots_export_err':'Не удалось экспортировать ботов','toast.bots_export_empty':'Некого экспортировать','at.group.bots':'Боты','at.group.files':'Файлы',
     'term.open.title':'Открыть живой терминал этого агента во вкладке','term.kill':'Завершить','term.killConfirm':'Завершить эту терминальную сессию? Разговор можно будет восстановить позже.','term.unavailable':'Терминальные сессии недоступны','term.state.attached':'подключено','term.state.started':'запущено','term.state.restored':'восстановлено','term.state.restoredLast':'восстановлен последний разговор агента','term.state.restoreFailed':'восстанавливать было нечего — начато заново','term.state.exited':'агент завершился','term.state.error':'ошибка','term.state.disconnected':'соединение потеряно — переподключение...','term.state.reconnecting':'переподключение...','term.paste.title':'Вставить в терминал','term.paste.notarget':'Нет открытого терминала для вставки','term.paste.notconnected':'Терминал не подключен','term.paste.done':'Вставлено в терминал','term.refresh.title':'Переподключить этот терминал','term.send.ph':'Отправить строку в терминал…','term.send.title':'Отправить (Enter)','term.menu.copy':'Копировать','term.menu.paste':'Вставить','term.menu.selectAll':'Выделить всё','term.menu.copyOnSelect':'Копировать при выделении','term.select.hint':'Shift+перетаскивание выделяет текст, когда программа перехватывает мышь','term.paste.denied':'Браузер не дал доступ к буферу обмена — вставьте через Ctrl+V в поле ниже','term.keys.aria':'Клавиши терминала',
     'term.menu.find':'Найти…',
+    'term.menu.copyTail':'Копировать последние строки','term.copyTail.title':'Копировать последние строки терминала','term.copyTail.done':'Скопированы последние строки','term.copyTail.empty':'В терминале пока нет текста','term.copyTail.failed':'Не удалось скопировать — браузер не дал доступ к буферу обмена',
     'term.find.ph':'Найти в этой панели…',
     'term.find.prev':'Предыдущее совпадение (Shift+Enter)',
     'term.find.next':'Следующее совпадение (Enter)',
@@ -6611,6 +6618,7 @@ const TRANSLATIONS = {
     "sec.bots":"Bots","bots.hint":"Participants de ce projet. Mentionnez un bot avec @@ dans un message.","bot.add.new":"Créer un bot","bot.add.btn":"Créer","bot.use.title":"Insérer la mention","bot.modal.add.title":"Nouveau bot","bot.modal.edit.title":"Modifier le bot","bot.modal.label.label":"Nom","bot.modal.handle.hint":"Adressé dans le chat comme :","bot.modal.avatar.label":"Émoji","bot.modal.desc.label":"Rôle","bot.modal.desc.hint":"Une ligne. Les autres bots la voient pour savoir à qui passer le travail.","bot.modal.model.label":"Modèle","bot.model.inherit":"Comme le chat","bot.modal.prompt.label":"Invite système","bot.modal.prompt.hint":"Qui est ce bot et comment il travaille. Jusqu'à 8000 caractères.","bot.err.label":"Donnez un nom au bot","bot.del.confirm":"Supprimer le bot","bot.del.note":"Ses anciens messages restent, et son identifiant ne sera jamais repris par un autre bot.","bot.deleted":"bot supprimé","toast.bot_added":"✓ Bot créé","toast.bot_updated":"✓ Bot mis à jour","toast.bot_deleted":"✓ Bot supprimé","bot.modal.global.label":"Disponible dans tous les projets","bot.modal.global.hint":"Un rôle comme celui de programmeur est utile partout. Activez cette option et le bot apparaît dans chaque projet sans y être ajouté un par un.","bot.modal.also_in":"Aussi dans les projets :","bot.modal.delete":"Supprimer le bot","bot.global.badge":"Disponible dans tous les projets","bot.unlink.title":"Retirer de ce projet","bot.unlink.confirm":"Retirer de ce projet","bot.unlink.note":"Le bot reste dans les autres projets et conserve tous ses messages.","bot.del.everywhere":"Il est disponible dans tous les projets et disparaîtra de partout.","bot.del.in_n":"Il est disponible dans {n} projets et disparaîtra de tous.","toast.bot_unlinked":"✓ Retiré du projet","bots.import.title":"Importer des bots depuis un fichier JSON","bots.export.title":"Exporter les bots vers un fichier JSON","bots.import.conflict":"{n} de ces identifiants existent déjà ici. Les écraser avec le fichier ? Les modifications locales de ces bots seront perdues.","toast.bots_imported":"✓ {n} bots importés, {s} ignorés","toast.bots_import_err":"Import impossible : ","toast.bots_import_parse":"Ce fichier n'est pas du JSON valide","toast.bots_import_empty":"Aucun bot dans ce fichier","toast.bots_import_reserved":"{n} identifiant(s) ignoré(s), appartenant à des bots supprimés ({list}) — ils sont réservés définitivement","toast.bots_export_err":"Export des bots impossible","toast.bots_export_empty":"Rien à exporter","at.group.bots":"Bots","at.group.files":"Fichiers",
     "term.open.title":"Ouvrir le terminal","term.menu.copy":"Copier","term.menu.paste":"Coller","term.menu.selectAll":"Tout sélectionner","term.menu.copyOnSelect":"Copier à la sélection","term.select.hint":"Maj+glisser sélectionne le texte quand l'application utilise la souris","term.paste.denied":"Le navigateur a refusé l'accès au presse-papiers — collez avec Ctrl+V dans la ligne ci-dessous","term.keys.aria":"Touches du terminal","term.kill":"Terminer","term.killConfirm":"Terminer cette session terminal ? La conversation pourra être reprise plus tard.","term.unavailable":"Sessions terminal indisponibles","term.state.attached":"connecté","term.state.started":"démarré","term.state.restored":"restauré","term.state.restoredLast":"dernière conversation de l'agent restaurée","term.state.restoreFailed":"rien à reprendre — nouveau départ","term.state.exited":"agent terminé","term.state.error":"erreur","term.state.disconnected":"connexion perdue — reconnexion…","term.state.reconnecting":"reconnexion…","term.paste.title":"Coller dans le terminal","term.paste.notarget":"Aucun terminal ouvert où coller","term.paste.notconnected":"Le terminal n'est pas connecté","term.paste.done":"Collé dans le terminal","term.refresh.title":"Reconnecter ce terminal","term.send.ph":"Envoyer une ligne au terminal…","term.send.title":"Envoyer (Entrée)",
     "term.menu.find":"Rechercher…",
+    "term.menu.copyTail":"Copier les dernières lignes","term.copyTail.title":"Copier les dernières lignes du terminal","term.copyTail.done":"Dernières lignes copiées","term.copyTail.empty":"Le terminal ne contient pas encore de texte","term.copyTail.failed":"Copie impossible — le navigateur a refusé l'accès au presse-papiers",
     "term.find.ph":"Rechercher dans ce panneau…",
     "term.find.prev":"Correspondance précédente (Maj+Entrée)",
     "term.find.next":"Correspondance suivante (Entrée)",
@@ -6971,6 +6979,7 @@ const TRANSLATIONS = {
     "sec.bots":"בוטים","bots.hint":"משתתפים בפרויקט הזה. אזכרו בוט עם @@ בהודעה.","bot.add.new":"צור בוט","bot.add.btn":"צור","bot.use.title":"הוסף אזכור","bot.modal.add.title":"בוט חדש","bot.modal.edit.title":"עריכת בוט","bot.modal.label.label":"שם","bot.modal.handle.hint":"פנייה בצ׳אט:","bot.modal.avatar.label":"אמוג׳י","bot.modal.desc.label":"ייעוד","bot.modal.desc.hint":"שורה אחת. בוטים אחרים רואים אותה כדי לדעת למי להעביר עבודה.","bot.modal.model.label":"מודל","bot.model.inherit":"כמו בצ׳אט","bot.modal.prompt.label":"הנחיית מערכת","bot.modal.prompt.hint":"מי הבוט הזה ואיך הוא עובד. עד 8000 תווים.","bot.err.label":"תנו שם לבוט","bot.del.confirm":"למחוק בוט","bot.del.note":"ההודעות הקודמות שלו נשארות, והמזהה שלו לעולם לא יעבור לבוט אחר.","bot.deleted":"בוט שנמחק","toast.bot_added":"✓ הבוט נוצר","toast.bot_updated":"✓ הבוט עודכן","toast.bot_deleted":"✓ הבוט נמחק","bot.modal.global.label":"זמין בכל הפרויקטים","bot.modal.global.hint":"תפקיד כמו מתכנת נחוץ בכל מקום. הפעילו את האפשרות והבוט יופיע בכל פרויקט בלי להוסיף אותו לכל אחד בנפרד.","bot.modal.also_in":"גם בפרויקטים:","bot.modal.delete":"מחיקת הבוט","bot.global.badge":"זמין בכל הפרויקטים","bot.unlink.title":"הסרה מהפרויקט הזה","bot.unlink.confirm":"להסיר מהפרויקט הזה","bot.unlink.note":"הבוט יישאר בפרויקטים האחרים וכל ההודעות שלו נשמרות.","bot.del.everywhere":"הוא זמין בכל הפרויקטים וייעלם מכולם.","bot.del.in_n":"הוא זמין ב-{n} פרויקטים וייעלם מכולם.","toast.bot_unlinked":"✓ הוסר מהפרויקט","bots.import.title":"ייבוא בוטים מקובץ JSON","bots.export.title":"ייצוא בוטים לקובץ JSON","bots.import.conflict":"{n} מהשמות האלה כבר קיימים כאן. לדרוס אותם מהקובץ? שינויים מקומיים בבוטים האלה יאבדו.","toast.bots_imported":"✓ יובאו {n} בוטים, {s} דולגו","toast.bots_import_err":"הייבוא נכשל: ","toast.bots_import_parse":"הקובץ אינו JSON תקין","toast.bots_import_empty":"אין בוטים בקובץ הזה","toast.bots_import_reserved":"{n} שמות דולגו כי הם שייכים לבוטים שנמחקו ({list}) — הם שמורים לתמיד","toast.bots_export_err":"ייצוא הבוטים נכשל","toast.bots_export_empty":"אין מה לייצא","at.group.bots":"בוטים","at.group.files":"קבצים",
     "term.open.title":"פתח טרמינל","term.menu.copy":"העתק","term.menu.paste":"הדבק","term.menu.selectAll":"בחר הכל","term.menu.copyOnSelect":"העתקה בעת בחירה","term.select.hint":"Shift+גרירה בוחרת טקסט כשהתוכנית משתמשת בעכבר","term.paste.denied":"הדפדפן סירב לגישה ללוח — הדביקו עם Ctrl+V בשורה שלמטה","term.keys.aria":"מקשי הטרמינל","term.kill":"סיים","term.killConfirm":"לסיים את שיחת הטרמינל הזו? אפשר יהיה לשחזר אותה בהמשך.","term.unavailable":"שיחות טרמינל אינן זמינות","term.state.attached":"מחובר","term.state.started":"הופעל","term.state.restored":"שוחזר","term.state.restoredLast":"שוחזרה השיחה האחרונה של הסוכן","term.state.restoreFailed":"לא היה מה לשחזר — התחלה מחדש","term.state.exited":"הסוכן הסתיים","term.state.error":"שגיאה","term.state.disconnected":"החיבור אבד — מתחבר מחדש...","term.state.reconnecting":"מתחבר מחדש...","term.paste.title":"הדבק בטרמינל","term.paste.notarget":"אין טרמינל פתוח להדבקה","term.paste.notconnected":"הטרמינל אינו מחובר","term.paste.done":"הודבק בטרמינל","term.refresh.title":"חבר מחדש את הטרמינל","term.send.ph":"שלחו שורה לטרמינל…","term.send.title":"שליחה (Enter)",
     "term.menu.find":"חיפוש…",
+    "term.menu.copyTail":"העתק שורות אחרונות","term.copyTail.title":"העתק את השורות האחרונות של הטרמינל","term.copyTail.done":"השורות האחרונות הועתקו","term.copyTail.empty":"אין עדיין טקסט בטרמינל","term.copyTail.failed":"ההעתקה נכשלה — הדפדפן סירב לגישה ללוח",
     "term.find.ph":"חיפוש בפאנל הזה…",
     "term.find.prev":"התאמה קודמת (Shift+Enter)",
     "term.find.next":"התאמה הבאה (Enter)",
@@ -7392,14 +7401,26 @@ function copyText(text) {
     return navigator.clipboard.writeText(text);
   }
   return new Promise((resolve, reject) => {
+    // The fallback has to focus its own textarea, which takes the focus away from
+    // whatever had it — for the live pane that is xterm's hidden textarea, and a pane
+    // that lost focus looks alive and swallows every key (#153). Put it back.
+    const prev = document.activeElement;
+    let ta = null;
     try {
-      const ta = document.createElement('textarea');
+      ta = document.createElement('textarea');
       ta.value = text; ta.style.position = 'fixed'; ta.style.top = '-9999px'; ta.style.opacity = '0';
+      // readonly keeps the soft keyboard down on iOS/Android, and iOS only honours an
+      // explicit range — select() alone copies nothing there.
+      ta.setAttribute('readonly', '');
       document.body.appendChild(ta); ta.focus(); ta.select();
+      try { ta.setSelectionRange(0, text.length); } catch {}
       const ok = document.execCommand('copy');
-      document.body.removeChild(ta);
       ok ? resolve() : reject(new Error('copy failed'));
     } catch (e) { reject(e); }
+    finally {
+      try { if (ta && ta.parentNode) ta.parentNode.removeChild(ta); } catch {}
+      try { if (prev && prev !== document.body && typeof prev.focus === 'function') prev.focus({ preventScroll: true }); } catch {}
+    }
   });
 }
 
@@ -19975,11 +19996,43 @@ function setTermCopyOnSelect(on) {
 function termMenuItems(state) {
   return [
     { id: 'copy', labelKey: 'term.menu.copy', enabled: !!state.hasSelection },
+    // Needs no selection, which is the point (#153): xterm.js has no touch selection and
+    // a TUI that reports the mouse swallows a plain drag, so on a phone — and over plain
+    // http, where the clipboard API is absent — "select, then copy" has no first step.
+    { id: 'copyTail', labelKey: 'term.menu.copyTail', enabled: true },
     { id: 'paste', labelKey: 'term.menu.paste', enabled: true },
     { id: 'selectAll', labelKey: 'term.menu.selectAll', enabled: true },
     { id: 'find', labelKey: 'term.menu.find', enabled: true },
     { id: 'copyOnSelect', labelKey: 'term.menu.copyOnSelect', checked: !!state.copyOnSelect },
   ];
+}
+
+// "Copy the last lines" reads xterm's own buffer, so it needs neither a selection nor the
+// mouse (#153). 200 rows is a few screens of agent output — enough to grab an error or a
+// command, small enough to paste into a chat without trimming.
+const TERM_COPY_TAIL_LINES = 200;
+
+// The last `max` logical lines of a terminal's active buffer (scrollback + viewport) as
+// plain text. A row xterm soft-wrapped is joined to its predecessor instead of becoming
+// two lines — a long command copied back out must still be one command. Trailing
+// whitespace is trimmed only where a line really ends: inside a wrapped line the
+// predecessor's last cells are content. Blank rows at the bottom (an idle screen under
+// the prompt) are dropped; blank rows in the middle are kept.
+function termBufferTail(term, max) {
+  const buf = term && term.buffer && term.buffer.active;
+  if (!buf || !(buf.length > 0)) return '';
+  const lines = [];
+  for (let i = 0; i < buf.length; i++) {
+    const row = buf.getLine(i);
+    if (!row) continue;
+    const next = i + 1 < buf.length ? buf.getLine(i + 1) : null;
+    const text = row.translateToString(!(next && next.isWrapped));
+    if (row.isWrapped && lines.length) lines[lines.length - 1] += text;
+    else lines.push(text);
+  }
+  while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+  const n = Number.isFinite(max) && max > 0 ? Math.floor(max) : TERM_COPY_TAIL_LINES;
+  return lines.slice(-n).join('\n');
 }
 
 // xterm options, extracted so a test can assert the selection ones were kept.
@@ -20019,7 +20072,7 @@ function _showTermMenu(sessionId, x, y) {
   }
   // Clamped to the viewport so a right-click near an edge still shows every item.
   menu.style.left = Math.max(8, Math.min(x, window.innerWidth - 200)) + 'px';
-  menu.style.top = Math.max(8, Math.min(y, window.innerHeight - 210)) + 'px';
+  menu.style.top = Math.max(8, Math.min(y, window.innerHeight - 245)) + 'px';
   document.body.appendChild(menu);
   // Dismissal, deferred by a task: the click that opened the menu is still being
   // dispatched, and a listener registered now would see it and close immediately.
@@ -20043,6 +20096,7 @@ function termMenuItem(sessionId, id) {
     if (sel) copyText(sel).catch(() => {});
     return;
   }
+  if (id === 'copyTail') { copyTerminalTail(sessionId); return; }
   if (id === 'paste') { _pasteFromClipboard(); return; }
   if (id === 'selectAll') { try { term.selectAll(); } catch {} return; }
   if (id === 'find') { termFindOpen(); return; }
@@ -20056,6 +20110,21 @@ function _pasteFromClipboard() {
   navigator.clipboard.readText()
     .then(txt => { if (txt) pasteToTerminal(txt, { silent: true }); })
     .catch(() => toast(t('term.paste.denied'), true));
+}
+
+// Copy the last lines of a pane straight from xterm's buffer (#153). It runs from a click
+// or a tap, which is a user gesture, so the execCommand fallback in copyText() is allowed
+// over plain http too. Called with no id it targets the pane on screen — the button next
+// to the send line has no session of its own.
+function copyTerminalTail(sessionId) {
+  const sid = sessionId || _termSessionId;
+  const entry = sid ? _terms.get(sid) : null;
+  if (!entry) { toast(t('term.paste.notarget'), true); return Promise.resolve(false); }
+  const text = termBufferTail(entry.term, TERM_COPY_TAIL_LINES);
+  if (!text) { toast(t('term.copyTail.empty'), true); return Promise.resolve(false); }
+  return copyText(text)
+    .then(() => { toast(t('term.copyTail.done')); return true; })
+    .catch(() => { toast(t('term.copyTail.failed'), true); return false; });
 }
 
 // ── Terminal addons and find (#131) ─────────────────────────────────────────────
@@ -20226,7 +20295,17 @@ function _createTerminal(sessionId) {
       if (sel) copyText(sel).catch(() => {});
       return false;
     }
-    _pasteFromClipboard();
+    // Paste: return false so xterm does not send ^V, and do NOTHING else. The browser's own
+    // paste event still fires on xterm's textarea (returning false from this handler does
+    // not cancel the default action) and xterm turns it into input — in every browser, over
+    // plain http, and without the clipboard permission. Reading the clipboard here as well
+    // pasted the text TWICE wherever navigator.clipboard.readText() works, and where it does
+    // not (plain http, Firefox) it showed "the browser refused clipboard access" over a
+    // paste that had just succeeded. Measured in Chromium against vendored xterm 5.3.0,
+    // 2026-12: http://<LAN-IP> one paste + the false toast; http://localhost with the
+    // permission two pastes. preventDefault() must NOT be added here: it would cancel the
+    // very event that carries the text. The context-menu Paste is a click, which fires no
+    // paste event, so it keeps the readText path.
     return false;
   });
   // The pane answers right-click itself: no native menu in the desktop build, and

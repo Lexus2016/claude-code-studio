@@ -12,7 +12,11 @@
 //   - the context menu lists Copy / Paste / Select all / Find / Copy on select, with
 //     Copy disabled while there is no selection;
 //   - the xterm options keep macOptionClickForcesSelection and drop word-select on
-//     right-click.
+//     right-click;
+//   - #153: the paste chord does NOT read the clipboard itself (the browser's own paste
+//     event delivers the text — reading it too pasted twice) and never cancels that event;
+//     "copy the last lines" reads xterm's buffer, joins soft-wrapped rows and works
+//     without a selection; the copyText() fallback hands focus back to the pane.
 //
 // Run: node test/terminal-clipboard.test.js
 const assert = require('assert');
@@ -21,12 +25,20 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 let failed = 0;
+// A check may be async (#153 awaits the clipboard promise): its verdict is printed when it
+// settles and the process waits for all of them, so a rejected assertion is a failure and
+// not an unhandled rejection after a premature tick.
+const pending = [];
 function check(name, fn) {
-  try { fn(); console.log(`  \u2713 ${name}`); }
-  catch (e) { failed++; console.log(`  \u2717 ${name}\n    ${e.message}`); }
+  const ok = () => console.log(`  \u2713 ${name}`);
+  const bad = (e) => { failed++; console.log(`  \u2717 ${name}\n    ${e.message}`); };
+  try {
+    const r = fn();
+    if (r && typeof r.then === 'function') pending.push(r.then(ok, bad)); else ok();
+  } catch (e) { bad(e); }
 }
 
-console.log('Terminal selection & clipboard (#131)');
+console.log('Terminal selection & clipboard (#131, #153)');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 
@@ -53,6 +65,9 @@ function liftFunction(src, name) {
   return src.slice(at, end + 2);
 }
 const CREATE = liftFunction(html, '_createTerminal');
+const MENU_ITEM = liftFunction(html, 'termMenuItem');
+const COPY_TAIL = liftFunction(html, 'copyTerminalTail');
+const COPY_TEXT = liftFunction(html, 'copyText');
 
 function fakeEl(tag) {
   const listeners = {};
@@ -96,6 +111,8 @@ function load(opts = {}) {
     selectAll() { this._sel = 'ALL'; }
     focus() { this.focused = true; }
   }
+  const toasts = [];
+  const copyCalls = [];
 
   const ctx = {
     navigator: { platform: opts.platform || 'Linux x86_64', clipboard: opts.noClipboardApi ? undefined : { readText: opts.readText } },
@@ -110,23 +127,25 @@ function load(opts = {}) {
     isEnginePaneId: () => false,
     Terminal: FakeTerminal,
     FitAddon: { FitAddon: class { fit() {} } },
-    copyText: (text) => { clipboard.copied.push(text); return Promise.resolve(); },
+    copyText: (text) => { clipboard.copied.push(text); return opts.copyRejects ? Promise.reject(new Error('no')) : Promise.resolve(); },
     applyTermCtrl: (d) => d,
     _reviveTerminal: (sid, frame) => { calls.revived.push([sid, frame]); return true; },
     _connectTerminalWs: (sid) => { calls.ws = sid; },
     _pasteFromClipboard: () => { calls.paste++; },
     _showTermMenu: (sid, x, y) => { calls.menu.push([sid, x, y]); },
     _terms: terms,
-    toast: () => {},
+    _termSessionId: opts.termSessionId || null,
+    termFindOpen: () => { calls.find = (calls.find || 0) + 1; },
+    toast: (m, bad) => { toasts.push([m, !!bad]); },
     t: (k) => k,
   };
   vm.createContext(ctx);
   vm.runInContext(
-    PURE + '\n' + ADDONS + '\n' + CREATE +
-    '\nthis.api = { termChordAction, termOptions, termMenuItems, termCopyOnSelect, setTermCopyOnSelect, isMacPlatform, _createTerminal };',
+    PURE + '\n' + ADDONS + '\n' + CREATE + '\n' + MENU_ITEM + '\n' + COPY_TAIL +
+    '\nthis.api = { termChordAction, termOptions, termMenuItems, termCopyOnSelect, setTermCopyOnSelect, isMacPlatform, _createTerminal, termBufferTail, termMenuItem, copyTerminalTail, TERM_COPY_TAIL_LINES };',
     ctx,
   );
-  return { api: ctx.api, ctx, store, clipboard, calls, terms, termHost, FakeTerminal };
+  return { api: ctx.api, ctx, store, clipboard, calls, terms, termHost, FakeTerminal, toasts };
 }
 
 const ev = (o) => Object.assign({ type: 'keydown', key: '', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false }, o);
@@ -193,18 +212,19 @@ check('a browser that refuses storage keeps copy-on-select off instead of throwi
 check('menu model: Copy is disabled without a selection, copy-on-select mirrors the setting', () => {
   const { api } = load();
   const none = api.termMenuItems({ hasSelection: false, copyOnSelect: false });
-  assert.deepStrictEqual([...none.map(i => i.id)], ['copy', 'paste', 'selectAll', 'find', 'copyOnSelect']);
+  assert.deepStrictEqual([...none.map(i => i.id)], ['copy', 'copyTail', 'paste', 'selectAll', 'find', 'copyOnSelect']);
   assert.deepStrictEqual([...none.map(i => i.labelKey)],
-    ['term.menu.copy', 'term.menu.paste', 'term.menu.selectAll', 'term.menu.find', 'term.menu.copyOnSelect']);
+    ['term.menu.copy', 'term.menu.copyTail', 'term.menu.paste', 'term.menu.selectAll', 'term.menu.find', 'term.menu.copyOnSelect']);
   assert.strictEqual(none[0].enabled, false, 'Copy must be disabled with nothing selected');
-  assert.strictEqual(none[1].enabled, true);
+  assert.strictEqual(none[1].enabled, true, '"Copy last lines" exists precisely for the no-selection case (#153)');
   assert.strictEqual(none[2].enabled, true);
-  assert.strictEqual(none[3].enabled, true, 'Find never depends on a selection');
-  assert.strictEqual(none[4].checked, false);
+  assert.strictEqual(none[3].enabled, true);
+  assert.strictEqual(none[4].enabled, true, 'Find never depends on a selection');
+  assert.strictEqual(none[5].checked, false);
 
   const some = api.termMenuItems({ hasSelection: true, copyOnSelect: true });
   assert.strictEqual(some[0].enabled, true);
-  assert.strictEqual(some[4].checked, true);
+  assert.strictEqual(some[5].checked, true);
 });
 
 // ── 5. wiring through _createTerminal ──────────────────────────────────────
@@ -227,7 +247,7 @@ check('keydown wiring: copy returns false, paste returns false, Ctrl+C returns t
   assert.deepStrictEqual(clipboard.copied, ['the selected text']);
 
   assert.strictEqual(h(ev({ key: 'v', ctrlKey: true, shiftKey: true })), false);
-  assert.strictEqual(calls.paste, 1, '_pasteFromClipboard was not called');
+  assert.strictEqual(calls.paste, 0, 'the chord must not read the clipboard itself (#153): the paste event does the work');
 
   assert.strictEqual(h(ev({ key: 'c', ctrlKey: true })), true, 'Ctrl+C must reach the TUI as SIGINT');
   assert.strictEqual(h(ev({ key: 'a' })), true);
@@ -278,5 +298,158 @@ check('contextmenu opens the pane menu at the pointer and cancels the native one
   assert.strictEqual(handled, undefined);
 });
 
-if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
-console.log('\nall checks passed');
+// ── 6. #153: the paste chord leaves the browser's paste event alone ───────────
+check('paste chord: swallowed for xterm, never cancelled, never reads the clipboard', () => {
+  for (const [platform, e] of [
+    ['Linux x86_64', ev({ key: 'v', ctrlKey: true, shiftKey: true })],
+    ['MacIntel', ev({ key: 'v', metaKey: true })],
+  ]) {
+    let readTextCalls = 0;
+    const { api, FakeTerminal, calls } = load({ platform, readText: () => { readTextCalls++; return Promise.resolve('x'); } });
+    api._createTerminal('ccsterm-1');
+    let prevented = 0;
+    const event = Object.assign({}, e, { preventDefault() { prevented++; }, stopPropagation() { prevented++; } });
+    assert.strictEqual(FakeTerminal.last.keyHandler(event), false, platform + ': xterm must not also send ^V to the TUI');
+    assert.strictEqual(prevented, 0, platform + ': cancelling the keydown cancels the paste event that carries the text');
+    assert.strictEqual(calls.paste, 0, platform + ': _pasteFromClipboard would paste a second time');
+    assert.strictEqual(readTextCalls, 0, platform + ': readText would paste a second time');
+  }
+});
+
+// ── 7. #153: copy the last lines of the buffer ────────────────────────────────
+// A fake xterm buffer: rows of { text, wrapped }. translateToString(trimRight) trims only
+// when asked, like the real one, so a wrongly-trimmed wrapped row would show.
+function fakeBuffer(rows) {
+  return {
+    buffer: { active: {
+      length: rows.length,
+      getLine: (i) => rows[i] ? {
+        isWrapped: !!rows[i].wrapped,
+        translateToString: (trim) => (trim ? rows[i].text.replace(/\s+$/, '') : rows[i].text),
+      } : undefined,
+    } },
+  };
+}
+
+check('termBufferTail: last N rows, blank rows under the prompt dropped, middle blanks kept', () => {
+  const { api } = load();
+  const rows = [{ text: 'old' }, { text: 'one' }, { text: '' }, { text: 'two   ' }, { text: '' }, { text: '   ' }];
+  assert.strictEqual(api.termBufferTail(fakeBuffer(rows), 100), 'old\none\n\ntwo');
+  assert.strictEqual(api.termBufferTail(fakeBuffer(rows), 2), '\ntwo', 'only the last 2 rows survive the cap');
+  assert.strictEqual(api.termBufferTail(fakeBuffer([{ text: '' }, { text: '  ' }]), 10), '', 'an empty screen copies nothing');
+});
+
+check('termBufferTail: a soft-wrapped row is one logical line, and its seam keeps its spaces', () => {
+  const { api } = load();
+  // "npm run build  --flag" wrapped after a trailing space: the space is content.
+  const rows = [{ text: 'cd /srv && npm run build ' }, { text: '--flag', wrapped: true }, { text: 'done' }];
+  assert.strictEqual(api.termBufferTail(fakeBuffer(rows), 50), 'cd /srv && npm run build --flag\ndone');
+  // The cap counts logical lines, not rows.
+  assert.strictEqual(api.termBufferTail(fakeBuffer(rows), 1), 'done');
+});
+
+check('termBufferTail: a term with no buffer, or a nonsense cap, does not throw', () => {
+  const { api } = load();
+  assert.strictEqual(api.termBufferTail(null, 5), '');
+  assert.strictEqual(api.termBufferTail({}, 5), '');
+  assert.strictEqual(api.termBufferTail(fakeBuffer([{ text: 'a' }]), NaN), 'a', 'NaN falls back to the default cap');
+  assert.strictEqual(api.termBufferTail(fakeBuffer([{ text: 'a' }]), -3), 'a');
+  assert.ok(api.TERM_COPY_TAIL_LINES >= 100, 'the default cap must cover a few screens');
+});
+
+check('copyTerminalTail copies the buffer, with no selection, and says so', async () => {
+  const { api, terms, clipboard, toasts } = load({ termSessionId: 'ccsterm-1' });
+  const term = Object.assign(fakeBuffer([{ text: 'error: boom' }, { text: '$' }]), { hasSelection: () => false });
+  terms.set('ccsterm-1', { term });
+  assert.strictEqual(await api.copyTerminalTail(), true, 'no id means the pane on screen');
+  assert.deepStrictEqual(clipboard.copied, ['error: boom\n$']);
+  assert.deepStrictEqual(toasts.at(-1), ['term.copyTail.done', false]);
+});
+
+check('copyTerminalTail: an explicit id wins; empty, unknown and refused copies each get a toast', async () => {
+  const a = load({ termSessionId: 'ccsterm-1' });
+  a.terms.set('ccsterm-1', { term: fakeBuffer([{ text: 'on screen' }]) });
+  a.terms.set('ccsterm-2', { term: fakeBuffer([{ text: 'other pane' }]) });
+  await a.api.copyTerminalTail('ccsterm-2');
+  assert.deepStrictEqual(a.clipboard.copied, ['other pane']);
+
+  const empty = load({ termSessionId: 'ccsterm-1' });
+  empty.terms.set('ccsterm-1', { term: fakeBuffer([{ text: '' }]) });
+  assert.strictEqual(await empty.api.copyTerminalTail(), false);
+  assert.deepStrictEqual(empty.toasts.at(-1), ['term.copyTail.empty', true]);
+  assert.deepStrictEqual(empty.clipboard.copied, []);
+
+  const none = load();
+  assert.strictEqual(await none.api.copyTerminalTail(), false);
+  assert.deepStrictEqual(none.toasts.at(-1), ['term.paste.notarget', true]);
+
+  const refused = load({ termSessionId: 'ccsterm-1', copyRejects: true });
+  refused.terms.set('ccsterm-1', { term: fakeBuffer([{ text: 'x' }]) });
+  assert.strictEqual(await refused.api.copyTerminalTail(), false);
+  assert.deepStrictEqual(refused.toasts.at(-1), ['term.copyTail.failed', true]);
+});
+
+check('the context-menu entry runs the same action; the visible button and the strings exist', async () => {
+  const { api, terms, clipboard } = load();
+  terms.set('ccsterm-1', { term: fakeBuffer([{ text: 'from the menu' }]) });
+  api.termMenuItem('ccsterm-1', 'copyTail');
+  await new Promise(r => setImmediate(r));
+  assert.deepStrictEqual(clipboard.copied, ['from the menu']);
+  // iOS Safari does not reliably fire `contextmenu` on a long press, so the menu entry alone
+  // would leave a phone with no way in: the control must be in the markup.
+  assert.ok(/id="termCopyBtn"[^>]*onclick="copyTerminalTail\(\)"/.test(html), 'the visible copy button is missing');
+  for (const lang of ["'term.menu.copyTail'", '"term.menu.copyTail"']) assert.ok(html.includes(lang), 'missing ' + lang);
+});
+
+// ── 8. #153: the copyText() fallback gives the focus back ─────────────────────
+function loadCopyText({ execResult = true, activeIsBody = false } = {}) {
+  const log = [];
+  const prev = { focus(opts) { log.push(['prev.focus', opts && opts.preventScroll]); } };
+  const body = { children: [], appendChild(c) { c.parentNode = body; body.children.push(c); }, removeChild(c) { c.parentNode = null; body.children = body.children.filter(x => x !== c); } };
+  const ctx = {
+    navigator: {},               // no clipboard API: the plain-http path
+    window: { isSecureContext: false },
+    document: {
+      body,
+      activeElement: activeIsBody ? body : prev,
+      createElement: () => ({
+        style: {}, value: '', attrs: {},
+        setAttribute(k, v) { this.attrs[k] = v; },
+        focus() { log.push(['ta.focus']); }, select() { log.push(['ta.select']); },
+        setSelectionRange(a, b) { log.push(['ta.range', a, b]); },
+      }),
+      execCommand: (c) => { log.push(['exec', c, body.children.length]); return execResult; },
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(COPY_TEXT + '\nthis.copyText = copyText;', ctx);
+  return { copyText: ctx.copyText, log, body, prev };
+}
+
+check('copyText fallback: readonly textarea, explicit range, then focus returns to the pane', async () => {
+  const { copyText, log, body } = loadCopyText();
+  await copyText('hello');
+  assert.deepStrictEqual(log.map(l => l[0]), ['ta.focus', 'ta.select', 'ta.range', 'exec', 'prev.focus']);
+  assert.deepStrictEqual(log.find(l => l[0] === 'ta.range'), ['ta.range', 0, 5]);
+  assert.deepStrictEqual(log.find(l => l[0] === 'exec'), ['exec', 'copy', 1], 'the textarea is in the DOM while the command runs');
+  assert.strictEqual(body.children.length, 0, 'the helper textarea must be removed');
+  assert.strictEqual(log.at(-1)[1], true, 'preventScroll, so a long page does not jump');
+});
+
+check('copyText fallback: a refused copy still removes the textarea and restores focus', async () => {
+  const { copyText, log, body } = loadCopyText({ execResult: false });
+  await assert.rejects(() => copyText('hello'), /copy failed/);
+  assert.strictEqual(body.children.length, 0);
+  assert.strictEqual(log.at(-1)[0], 'prev.focus');
+});
+
+check('copyText fallback: nothing focused (the body) means nothing to restore', async () => {
+  const { copyText, log } = loadCopyText({ activeIsBody: true });
+  await copyText('hello');
+  assert.ok(!log.some(l => l[0] === 'prev.focus'));
+});
+
+Promise.all(pending).then(() => {
+  if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
+  console.log('\nall checks passed');
+});
