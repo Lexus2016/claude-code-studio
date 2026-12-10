@@ -862,6 +862,10 @@ db.exec(`
 try { db.exec(`ALTER TABLE telegram_devices ADD COLUMN last_session_id TEXT`); } catch(e) {}
 try { db.exec(`ALTER TABLE telegram_devices ADD COLUMN last_workdir TEXT`); } catch(e) {}
 try { db.exec(`ALTER TABLE messages ADD COLUMN source TEXT DEFAULT 'web'`); } catch(e) {}
+// Where in the turn's text a tool call happened: the length of the text the turn had produced when
+// the call was made (9.0.0, T2). NULL for every row written before 9.0 and for paths that do not
+// keep one append-only text (multi-agent, bots) — those render exactly as before.
+try { db.exec(`ALTER TABLE messages ADD COLUMN text_at INTEGER`); } catch(e) {}
 // Task chains (groups): lightweight metadata for manually-created sequential task groups
 db.exec(`
   CREATE TABLE IF NOT EXISTS task_chains (
@@ -1112,11 +1116,12 @@ const stmts = {
   getSession: db.prepare(`SELECT * FROM sessions WHERE id=?`),
   deleteSession: db.prepare(`DELETE FROM sessions WHERE id=?`),
   addMsg: db.prepare(`INSERT INTO messages (session_id,role,type,content,tool_name,agent_id,reply_to_id,attachments) VALUES (?,?,?,?,?,?,?,?)`),
+  addToolMsg: db.prepare(`INSERT INTO messages (session_id,role,type,content,tool_name,agent_id,text_at) VALUES (?,'assistant','tool',?,?,?,?)`),
   addTelegramMsg: db.prepare(`INSERT INTO messages (session_id,role,type,content,tool_name,agent_id,reply_to_id,attachments,source) VALUES (?,?,?,?,?,?,?,?,'telegram')`),
   markInterruptDelivered: db.prepare(`UPDATE messages SET type='interrupt_delivered' WHERE id=?`),
   getMsgs: db.prepare(`SELECT * FROM messages WHERE session_id=? ORDER BY created_at ASC, CASE WHEN type='thinking' THEN 0 ELSE 1 END ASC, id ASC`),
   // Lightweight: strip tool content (frontend only needs tool_name + agent_id for badge counts)
-  getMsgsLite: db.prepare(`SELECT id, session_id, role, type, CASE WHEN type='tool' THEN '' ELSE content END AS content, tool_name, agent_id, created_at, reply_to_id, attachments, source FROM messages WHERE session_id=? ORDER BY created_at ASC, CASE WHEN type='thinking' THEN 0 ELSE 1 END ASC, id ASC`),
+  getMsgsLite: db.prepare(`SELECT id, session_id, role, type, CASE WHEN type='tool' THEN '' ELSE content END AS content, tool_name, agent_id, created_at, reply_to_id, attachments, source, text_at FROM messages WHERE session_id=? ORDER BY created_at ASC, CASE WHEN type='thinking' THEN 0 ELSE 1 END ASC, id ASC`),
   getMsgsPaginated: db.prepare(`SELECT * FROM messages WHERE session_id=? AND (type IS NULL OR type != 'tool') ORDER BY created_at ASC, CASE WHEN type='thinking' THEN 0 ELSE 1 END ASC, id ASC LIMIT ? OFFSET ?`),
   countMsgs: db.prepare(`SELECT COUNT(*) AS total FROM messages WHERE session_id=? AND (type IS NULL OR type != 'tool')`),
   setLastUserMsg: db.prepare(`UPDATE sessions SET last_user_msg=? WHERE id=?`),
@@ -1320,8 +1325,12 @@ for (const [name, stmt] of Object.entries(stmts)) wrapStmt(stmt, name);
 // much of it is kept is decided once, in tool-input.js. There used to be sixteen copies of
 // `.substring(0, 500)` / `.substring(0, 600)`; test/tool-input.test.js counts the doors and fails
 // when a seventeenth appears. `agentId` is the bot / agent that made the call, or null.
-function addToolRow(sessionId, name, input, agentId = null) {
-  try { stmts.addMsg.run(sessionId, 'assistant', 'tool', toolInput.toolRowContent(name, input), name, agentId, null, null); } catch {}
+// `textAt` is how much of the turn's text existed when the call was made (see the migration); only
+// a path that keeps ONE append-only text and saves it as ONE row may pass it, and it falls back to
+// NULL — "render as before" — for anything that is not a non-negative integer.
+function addToolRow(sessionId, name, input, agentId = null, textAt = null) {
+  const at = Number.isInteger(textAt) && textAt >= 0 ? textAt : null;
+  try { stmts.addToolMsg.run(sessionId, toolInput.toolRowContent(name, input), name, agentId, at); } catch {}
 }
 // The frame object, not a string: callers differ on how they send it (ws.send, broadcast, tab id).
 function toolFrame(name, input, extra) {
@@ -2191,7 +2200,9 @@ async function startTask(task) {
           },
         });
         for (const ev of (r.toolEvents || [])) {
-          addToolRow(sessionId, ev.name, ev.input);
+          // startTask's text is every iteration's r.fullText, appended — an engine event's offset
+          // is relative to ITS run's text, so it is shifted by what was already there.
+          addToolRow(sessionId, ev.name, ev.input, null, toolInput.textOffset(fullText.length, ev.textAt));
         }
         if (r.fullText) {
           fullText += r.fullText;
@@ -2283,7 +2294,7 @@ async function startTask(task) {
             broadcastToSession(sessionId, { type: 'text', text: t, tabId: sessionId });
           })
           .onTool((name, inp) => {
-            addToolRow(sessionId, name, inp);
+            addToolRow(sessionId, name, inp, null, fullText.length);
             if (name !== 'ask_user' && name !== 'notify_user' && name !== 'set_ui_state') {
               broadcastToSession(sessionId, toolFrame(name, inp, { tabId: sessionId }));
             }
@@ -4372,7 +4383,7 @@ async function runCliSingle(p) {
         // not about how this particular tool is rendered.
         runContinuation.applyBackgroundTool(bgState, name, inp);
         if (name === 'ask_user' || name === 'notify_user' || name === 'set_ui_state' || name === 'check_user_messages') {
-          addToolRow(sessionId, name, inp);
+          addToolRow(sessionId, name, inp, null, fullText.length);
           return;
         }
         // AskUserQuestion (the CLI's own question tool) deliberately falls through to the
@@ -4387,7 +4398,7 @@ async function runCliSingle(p) {
         // the honest behaviour — `claude -p` has stdin closed, so an answerable card would
         // be a lie. Do not add one back unless the CLI gains a way to receive the answer.
         ws.send(JSON.stringify(toolFrame(name, inp, tabId ? { tabId } : {})));
-        addToolRow(sessionId, name, inp);
+        addToolRow(sessionId, name, inp, null, fullText.length);
       })
       .onSessionId(sid => { newCid = sid; try { stmts.updateClaudeId.run(sid, sessionId); } catch {} })
       .onRateLimit(info => {
@@ -4744,11 +4755,11 @@ async function runSshSingle(p) {
       .onTool((name, inp) => {
         runContinuation.applyBackgroundTool(bgState, name, inp);
         if (name === 'ask_user' || name === 'notify_user' || name === 'set_ui_state' || name === 'check_user_messages') {
-          addToolRow(sessionId, name, inp);
+          addToolRow(sessionId, name, inp, null, fullText.length);
           return;
         }
         ws.send(JSON.stringify(toolFrame(name, inp, tabId ? { tabId } : {})));
-        addToolRow(sessionId, name, inp);
+        addToolRow(sessionId, name, inp, null, fullText.length);
       })
       .onSessionId(sid => { newCid = sid; try { stmts.updateClaudeId.run(sid, sessionId); } catch {} })
       .onRateLimit(info => {
@@ -8925,7 +8936,7 @@ app.post('/api/sessions/import', (req, res) => {
     if (_impDials.turns != null || _impDials.effort != null) {
       try { db.prepare(`UPDATE sessions SET max_turns=?, effort=? WHERE id=?`).run(_impDials.turns ?? null, _impDials.effort ?? null, newId); } catch {}
     }
-    const importMsg = db.prepare('INSERT INTO messages (session_id,role,type,content,tool_name,agent_id,reply_to_id,attachments,created_at) VALUES (?,?,?,?,?,?,?,?,COALESCE(?,CURRENT_TIMESTAMP))');
+    const importMsg = db.prepare('INSERT INTO messages (session_id,role,type,content,tool_name,agent_id,reply_to_id,attachments,created_at,text_at) VALUES (?,?,?,?,?,?,?,?,COALESCE(?,CURRENT_TIMESTAMP),?)');
     const limit = Math.min(messages.length, 2000);
     // reply_to_id holds row ids from the SOURCE database. Inserting them verbatim
     // either violates the self-FK (foreign_keys=ON → whole import fails) or points
@@ -8934,7 +8945,9 @@ app.post('/api/sessions/import', (req, res) => {
     const idMap = new Map();
     for (let i = 0; i < limit; i++) {
       const m = messages[i];
-      const info = importMsg.run(newId, m.role, m.type, m.content || '', m.tool_name || null, m.agent_id || null, null, m.attachments || null, m.created_at || null);
+      const body = m.type === 'tool' ? toolInput.toolRowContent(m.tool_name, m.content || '') : (m.content || '');
+      const textAt = Number.isSafeInteger(m.text_at) && m.text_at >= 0 ? m.text_at : null;
+      const info = importMsg.run(newId, m.role, m.type, body, m.tool_name || null, m.agent_id || null, null, m.attachments || null, m.created_at || null, textAt);
       if (m.id != null) idMap.set(String(m.id), Number(info.lastInsertRowid));
     }
     const updReply = db.prepare('UPDATE messages SET reply_to_id=? WHERE id=?');
@@ -10775,7 +10788,7 @@ async function processTelegramChat({ sessionId, text, userId, chatId, threadId, 
         },
       });
       for (const ev of r.toolEvents) {
-        addToolRow(sessionId, ev.name, ev.input);
+        addToolRow(sessionId, ev.name, ev.input, null, ev.textAt);
       }
       if (r.fullThinking) { try { stmts.addMsg.run(sessionId,'assistant','thinking',r.fullThinking,null,null,null,null); } catch {} }
       if (r.fullText) {
@@ -12718,7 +12731,7 @@ wss.on('connection', (ws) => {
           },
         });
         for (const ev of r.toolEvents) {
-          addToolRow(localSessionId, ev.name, ev.input);
+          addToolRow(localSessionId, ev.name, ev.input, null, ev.textAt);
         }
         if (r.fullThinking) { try { stmts.addMsg.run(localSessionId,'assistant','thinking',r.fullThinking,null,null,null,null); } catch {} }
         if (r.fullText) {

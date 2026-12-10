@@ -134,7 +134,13 @@ console.log('\nwhich task dials each run path actually receives:');
   const fs2 = require('fs'), path2 = require('path');
   const SRV = fs2.readFileSync(path2.join(__dirname, '..', 'server.js'), 'utf8');
   const i2 = SRV.indexOf('async function startTask(task)');
-  const seg = SRV.slice(i2, i2 + 20000);
+  // The segment is startTask itself — up to the next top-level function — not a fixed number of
+  // characters. A fixed window had 137 characters to spare on main, so ANY addition above the
+  // `cli.send(` call (three comment lines were enough) pushed `effort:` out of it and failed a
+  // check about a dial that was still being forwarded. 20000 is the fallback if no next function
+  // is found, which would make the "call site was located" checks below fail loudly instead.
+  const _nextFn = SRV.slice(i2 + 10).search(/\n(?:async )?function \w+\(/);
+  const seg = SRV.slice(i2, i2 + (_nextFn === -1 ? 20000 : _nextFn + 10));
   const callArgs = (needle) => {
     const k = seg.indexOf(needle);
     if (k === -1) return '';

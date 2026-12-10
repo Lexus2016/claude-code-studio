@@ -119,4 +119,15 @@ function toolFrameInput(name, input) {
   } catch { return ''; }
 }
 
-module.exports = { toolRowContent, toolFrameInput, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS };
+// Where in a turn's text a tool call happened: `at` is the length of the text the RUN had produced
+// when the call was made, `base` is how much text came before that run in the turn (0 for a path that
+// has one run). Anything that is not a non-negative safe integer is "unknown" — null — which a reader
+// renders exactly as a row written before 9.0, so a bad value costs placement and nothing else.
+function textOffset(base, at) {
+  const ok = n => Number.isSafeInteger(n) && n >= 0;
+  if (!ok(base) || !ok(at)) return null;
+  const sum = base + at;
+  return Number.isSafeInteger(sum) ? sum : null;
+}
+
+module.exports = { toolRowContent, toolFrameInput, textOffset, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS };

@@ -45,8 +45,9 @@ be written against the OLDEST tmux we run on** (`ubuntu-latest` has 3.4, the Deb
 failed six checks on CI that passed on a 3.8 laptop), and **a report's `✔` is not a measurement**
 (three items changed shape when read against `main`).
 
-**T — in progress.** T1 (the one door for a tool call, 32 KB for Edit/MultiEdit/Write) is in its
-PR. Facts it established for T2–T4: `getMsgsLite` already blanks `content` for tool rows, so a
+**T — in progress.** T1 (the one door for a tool call, 32 KB for Edit/MultiEdit/Write) is merged
+(#173). **T2a** (`messages.text_at`: each tool row remembers where in the turn's text it happened,
+on every single-text path) is in its PR; the next step, T2b, reads it back and builds the timeline. Facts it established for T2–T4: `getMsgsLite` already blanks `content` for tool rows, so a
 bigger cap costs opening a chat nothing, but a diff card after a reload needs a lazy per-row fetch;
 the CLI-transcript import stored tool input with no cap at all; and the real data is overwhelmingly
 tool calls — the longest local chat is 787 rows, 785 of them tool calls, and renders as TWO bubbles
