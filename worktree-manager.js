@@ -18,7 +18,7 @@ let _gitAvailable = null;
 function gitAvailable() {
   if (_gitAvailable !== null) return _gitAvailable;
   try {
-    execFileSync('git', ['--version'], { stdio: ['ignore', 'ignore', 'ignore'] });
+    execFileSync('git', ['--version'], { stdio: ['ignore', 'ignore', 'ignore'], timeout: 10000 });
     _gitAvailable = true;
   } catch {
     _gitAvailable = false;
@@ -28,8 +28,69 @@ function gitAvailable() {
 // Test-only: force a re-probe.
 function _resetGitAvailableCache() { _gitAvailable = null; }
 
+// Every call here is a SYNCHRONOUS child process: while one runs, the whole studio — every chat,
+// every socket — is stopped. With no timeout a git that never returns (a hook waiting on a
+// network call, a lock held by a dead editor, a stalled network mount) stops the process for
+// good, and a restart is the only cure. Two budgets, both overridable; 0 turns a budget off.
+//   light  — reads and bookkeeping (status, rev-parse, rev-list, worktree list/prune, ...): 60 s
+//   heavy  — anything that writes the tree or runs a hook (add, commit, merge, checkout, init,
+//            worktree add/remove): 10 min. A repository checkout or a slow pre-commit hook is
+//            legitimate work, so this one is long on purpose.
+// SIGTERM, not SIGKILL: git removes its own lock files on it and signals the hooks it started.
+const GIT_LIGHT_TIMEOUT_MS = 60000;
+const GIT_HEAVY_TIMEOUT_MS = 600000;
+const GIT_HEAVY = new Set(['add', 'commit', 'merge', 'checkout', 'init', 'rebase', 'reset', 'clean']);
+
+function _envMs(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+}
+
+// The subcommand of an argv: the first word that is not an option and not the value of `-c`
+// (the identity arguments put `-c user.name=...` in front of it). Pure.
+function _gitSubcommand(args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = String(args[i]);
+    if (a === '-c' || a === '-C') { i++; continue; }
+    if (a.startsWith('-')) continue;
+    return a;
+  }
+  return '';
+}
+
+function _gitIsHeavy(args) {
+  const sub = _gitSubcommand(args);
+  return GIT_HEAVY.has(sub) || (sub === 'worktree' && (args.includes('add') || args.includes('remove')));
+}
+
+// The time budget for one git call, in ms; 0 = unlimited. Pure given the environment.
+function _gitTimeoutFor(args) {
+  return _gitIsHeavy(args) ? _envMs('CCS_GIT_HEAVY_TIMEOUT_MS', GIT_HEAVY_TIMEOUT_MS) : _envMs('CCS_GIT_TIMEOUT_MS', GIT_LIGHT_TIMEOUT_MS);
+}
+
 function _git(args, cwd, opts = {}) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
+  const timeout = _gitTimeoutFor(args);
+  try {
+    return execFileSync('git', args, {
+      cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+      // The studio is a server: a credential question has nobody to answer it.
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      ...(timeout > 0 ? { timeout } : {}),
+      ...opts,
+    }).trim();
+  } catch (e) {
+    // The generic text is "spawnSync git ETIMEDOUT": true, and names neither the command nor the
+    // budget. Callers mostly treat any throw as "could not read" (the safe direction), so the
+    // message is for the person reading the log.
+    if (e && e.code === 'ETIMEDOUT') {
+      const ms = opts.timeout || timeout;
+      e.message = `git ${_gitSubcommand(args) || args.join(' ')} timed out after ${ms >= 10000 ? Math.round(ms / 1000) + 's' : ms + 'ms'} in ${cwd}`
+        + ` (${_gitIsHeavy(args) ? 'CCS_GIT_HEAVY_TIMEOUT_MS' : 'CCS_GIT_TIMEOUT_MS'}; 0 disables)`;
+    }
+    throw e;
+  }
 }
 function _gitOk(args, cwd) {
   try { _git(args, cwd); return true; } catch { return false; }
@@ -370,7 +431,7 @@ function mergeBranch({ projectDir, defaultBranch, branch }) {
 }
 
 module.exports = {
-  gitAvailable, _resetGitAvailableCache,
+  gitAvailable, _resetGitAvailableCache, _git, _gitTimeoutFor, _gitSubcommand,
   hasGitRepo, ensureGitInitialized, getDefaultBranch,
   branchNameFor, worktreePath,
   ensureWorktree, removeWorktree, hasUnmergedWork, pruneOrphanWorktrees,

@@ -693,6 +693,74 @@ console.log('\na failed commit stops the merge and the removal:');
     WM.pruneOrphanWorktrees({ appDir: tmpDir('orph-empty'), isReferenced: () => false }), { removed: [], kept: [] });
 }
 
+// ── A git that never returns must not stop the studio (9.0.0 plan, pack A item 4) ─────────
+// Every call is a SYNCHRONOUS child process, so a hung git froze every chat and socket until
+// the process was restarted. `_git` now has a time budget, and a timeout reads as "could not
+// read" — which every caller already treats as the safe direction.
+console.log('\ngit time budget');
+{
+  const A = WM._gitSubcommand;
+  check('the subcommand skips -c pairs and options (the identity args come first)',
+    [A(['status', '--porcelain']), A(['-c', 'user.name=x', '-c', 'user.email=y', 'commit', '-m', 'm']), A(['-C', '/x', 'log']), A([])], ['status', 'commit', 'log', '']);
+
+  const saved = { l: process.env.CCS_GIT_TIMEOUT_MS, h: process.env.CCS_GIT_HEAVY_TIMEOUT_MS };
+  delete process.env.CCS_GIT_TIMEOUT_MS; delete process.env.CCS_GIT_HEAVY_TIMEOUT_MS;
+  const T = WM._gitTimeoutFor;
+  check('reads and bookkeeping get the short budget', [T(['status', '--porcelain']), T(['rev-list', '--count', 'a..b']), T(['worktree', 'list', '--porcelain']), T(['worktree', 'prune']), T(['for-each-ref'])], [60000, 60000, 60000, 60000, 60000]);
+  check('anything that writes the tree or runs a hook gets the long one',
+    [T(['add', '-A', '--', '.']), T(['-c', 'user.name=x', 'commit', '-m', 'm']), T(['merge', '--no-ff', 'b']), T(['checkout', 'main']), T(['init']), T(['worktree', 'add', 'd', '-b', 'b']), T(['worktree', 'remove', '--force', 'd'])],
+    [600000, 600000, 600000, 600000, 600000, 600000, 600000]);
+  process.env.CCS_GIT_TIMEOUT_MS = '5'; process.env.CCS_GIT_HEAVY_TIMEOUT_MS = '7';
+  check('both budgets are overridable', [T(['status']), T(['commit'])], [5, 7]);
+  process.env.CCS_GIT_TIMEOUT_MS = '0';
+  check('0 turns a budget off (the old behaviour)', T(['status']), 0);
+  for (const bad of ['abc', '-1', '', 'NaN']) {
+    process.env.CCS_GIT_TIMEOUT_MS = bad;
+    check(`a bad value (${JSON.stringify(bad)}) falls back to the default instead of becoming 0 or NaN`, T(['status']), 60000);
+  }
+  if (saved.l === undefined) delete process.env.CCS_GIT_TIMEOUT_MS; else process.env.CCS_GIT_TIMEOUT_MS = saved.l;
+  if (saved.h === undefined) delete process.env.CCS_GIT_HEAVY_TIMEOUT_MS; else process.env.CCS_GIT_HEAVY_TIMEOUT_MS = saved.h;
+
+  // A real hang: a `git` first on PATH that records its environment and then sleeps. `exec`, so
+  // the sleeper IS the child that gets signalled (a grandchild holding the pipe would keep a
+  // synchronous call waiting — git itself forwards SIGTERM to the hooks it started).
+  const fakeDir = tmpDir('hung-git');
+  const envFile = path.join(fakeDir, 'env.txt');
+  fs.writeFileSync(path.join(fakeDir, 'git'), `#!/bin/sh\necho "$GIT_TERMINAL_PROMPT" > "${envFile}"\nexec sleep 30\n`, { mode: 0o755 });
+  const savedPath = process.env.PATH;
+  process.env.PATH = fakeDir + path.delimiter + savedPath;
+  process.env.CCS_GIT_TIMEOUT_MS = '600';
+  const work = tmpDir('hung-work');
+  try {
+    const t0 = Date.now();
+    let err = null;
+    try { WM._git(['status', '--porcelain'], work); } catch (e) { err = e; }
+    const took = Date.now() - t0;
+    check('a git that never returns is cut off at its budget, not after 30 s', [!!err, took >= 500, took < 5000], [true, true, true]);
+    check('…as a timeout that names the command, the budget and the knob', [err && err.code, /^git status timed out after 600ms in /.test(err ? err.message : ''), /CCS_GIT_TIMEOUT_MS; 0 disables/.test(err ? err.message : '')], ['ETIMEDOUT', true, true]);
+    check('git is told nobody can answer a credential prompt', fs.readFileSync(envFile, 'utf8').trim(), '0');
+
+    process.env.CCS_GIT_HEAVY_TIMEOUT_MS = '600';
+    let herr = null; try { WM._git(['commit', '-m', 'x'], work); } catch (e) { herr = e; }
+    check('a heavy call names the heavy knob', /git commit timed out after 600ms .*CCS_GIT_HEAVY_TIMEOUT_MS/.test(herr ? herr.message : ''), true);
+
+    // The safe direction: an unreadable tree is treated as holding work, never as empty.
+    const tree = tmpDir('hung-tree');
+    check('hasUnmergedWork reads a timeout as "there may be work" and keeps the tree',
+      WM.hasUnmergedWork({ worktreeDir: tree, projectDir: work, defaultBranch: 'main', branch: 'ccs/x' }), true);
+    let gerr = null; try { WM.getStatus({ worktreeDir: tree, defaultBranch: 'main' }); } catch (e) { gerr = e; }
+    check('a plain read surfaces as an error — the shape any other git failure already has — not as a hang', gerr && gerr.code, 'ETIMEDOUT');
+  } finally {
+    process.env.PATH = savedPath;
+    delete process.env.CCS_GIT_TIMEOUT_MS; delete process.env.CCS_GIT_HEAVY_TIMEOUT_MS;
+  }
+
+  // And the real git is untouched by all of it.
+  const real = tmpDir('real-git');
+  WM.ensureGitInitialized(real);
+  check('with a real git nothing changes: init, then a read', [WM.hasGitRepo(real), typeof WM.getDefaultBranch(real)], [true, 'string']);
+}
+
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'} — ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
 }

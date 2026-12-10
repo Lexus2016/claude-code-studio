@@ -1250,6 +1250,24 @@ terminal pane.
   `realpathSync` keeps the caller's letter case, so on macOS/Windows a row spelled
   `/Users/x` and a scan of `/users/x` are one directory that compares unequal — and an
   owned tree reads as an orphan.
+- **Every git call here has a time budget, because every one is synchronous.** `_git` is
+  `execFileSync`: while it runs the whole studio — every chat, every socket — is stopped, so a
+  git that never returned (a hook waiting on the network, a lock held by a dead editor, a
+  stalled network mount) stopped the process until it was restarted. Two budgets, from the
+  subcommand (`_gitSubcommand` skips the `-c` identity pairs that precede it): **light**
+  reads and bookkeeping 60 s (`CCS_GIT_TIMEOUT_MS`), **heavy** — `add`, `commit`, `merge`,
+  `checkout`, `init`, `worktree add/remove` — 10 min (`CCS_GIT_HEAVY_TIMEOUT_MS`), because a
+  big checkout or a slow pre-commit hook is legitimate work. `0` turns a budget off; a bad
+  value falls back to the default rather than becoming 0 or NaN. SIGTERM, not SIGKILL: git
+  removes its own lock files on it and forwards it to the hooks it started. A timeout reads
+  as "could not read", the direction every caller already takes (`hasUnmergedWork` answers
+  true and the tree is kept), and its message names the command, the budget and the knob
+  instead of Node's bare `spawnSync git ETIMEDOUT`. `GIT_TERMINAL_PROMPT=0` goes with it:
+  nobody is there to answer a credential question. Known limit: a grandchild that holds the
+  stdout pipe can keep a synchronous call waiting; git forwards SIGTERM to the hooks it
+  starts, which is why this was not built around a process group. Not covered: the two bare
+  `git init` calls in `server.js` project creation (local, no hooks) — the Telegram `git
+  diff`/`git log` calls already carry their own 5 s timeout.
 
 ### A remote run must always end (issue #67)
 
