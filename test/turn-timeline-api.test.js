@@ -211,14 +211,14 @@ const shape = segs => segs.map(s => (s.calls ? { calls: s.calls.map(c => c.tool 
     order(fnBody('runSshSingle'), ['addToolRow(sessionId, name, inp, null, fullText.length)'], "stmts.addMsg.run(sessionId, 'assistant', 'text', fullText"), 'ok');
   check('write order, Kanban / scheduled task (startTask): both the engine loop and the API loop save tools before the one text row',
     order(fnBody('startTask'),
-      ['addToolRow(sessionId, ev.name, ev.input, null, toolInput.textOffset(fullText.length, ev.textAt))', 'addToolRow(sessionId, name, inp, null, fullText.length)'],
+      ['addToolRow(sessionId, ev.name, ev.input, null, toolInput.textOffset(fullText.length, ev.textAt), ev)', 'addToolRow(sessionId, name, inp, null, fullText.length)'],
       "stmts.addMsg.run(sessionId, 'assistant', 'text', fullText"), 'ok');
   check('write order, Telegram engine consumer: the toolEvents loop sits before the text row',
-    order(fnBody('processTelegramChat'), ['addToolRow(sessionId, ev.name, ev.input, null, ev.textAt)'], "stmts.addMsg.run(sessionId,'assistant','text',r.fullText"), 'ok');
+    order(fnBody('processTelegramChat'), ['addToolRow(sessionId, ev.name, ev.input, null, ev.textAt, ev)'], "stmts.addMsg.run(sessionId,'assistant','text',r.fullText"), 'ok');
   {
     // processChat's engine branch lives inside the socket handler, not in a named function: compare the
     // two statements by position, and require them to be one block apart (a copy elsewhere would not be)
-    const iTool = serverSrc.indexOf('addToolRow(localSessionId, ev.name, ev.input, null, ev.textAt)');
+    const iTool = serverSrc.indexOf('addToolRow(localSessionId, ev.name, ev.input, null, ev.textAt, ev)');
     const iText = serverSrc.indexOf("stmts.addMsg.run(localSessionId,'assistant','text',r.fullText");
     check('write order, chat engine branch (processChat): tool rows, thinking, then the text row — one block',
       [iTool > 0, iText > iTool, iText - iTool < 700], [true, true, true]);
@@ -309,7 +309,7 @@ const shape = segs => segs.map(s => (s.calls ? { calls: s.calls.map(c => c.tool 
   const oldId = wdb.prepare(`INSERT INTO messages (session_id, role, type, content, tool_name) VALUES (?, 'assistant', 'tool', ?, 'Bash')`).run(sid, cut).lastInsertRowid;
   wdb.close();
   check('a row from before 9.0 (a 500-character cut that does not parse) is returned as it is',
-    (await api('GET', `/api/sessions/${sid}/tool-inputs?ids=${oldId}`)).json, [{ id: Number(oldId), tool_name: 'Bash', content: cut }]);
+    (await api('GET', `/api/sessions/${sid}/tool-inputs?ids=${oldId}`)).json, [{ id: Number(oldId), tool_name: 'Bash', content: cut, tool_error: null, tool_brief: null }]);
 
   const bad = async q => (await api('GET', `/api/sessions/${sid}/tool-inputs${q}`)).status;
   check('no ids -> 400', [await bad(''), await bad('?ids='), await bad('?ids=,,')], [400, 400, 400]);

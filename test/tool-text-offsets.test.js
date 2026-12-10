@@ -217,12 +217,14 @@ async function runTurn(word) {
     const agentTagged = calls.filter(a => /\b(bot|agent)\.id$/.test(a[3] || ''));
     const withOffset = calls.filter(a => !agentTagged.includes(a));
     check('every call to the door was found (the pin is not vacuous)', [calls.length >= 10, agentTagged.length, withOffset.length >= 8], [true, 2, true]);
-    check('a path with ONE text passes an offset (5 arguments), and it is a text length or a textOffset()',
-      withOffset.map(a => a.length === 5 && /(fullText\.length|\.textAt|textOffset\()/.test(a[4])), withOffset.map(() => true));
+    // 5 arguments on a streamed path; 6 on an engine consumer, whose 6th is the event itself (it already carries
+    // what the call answered — 9.0.0, T3). The offset is the 5th either way.
+    check('a path with ONE text passes an offset (5th argument; a 6th may be the engine event), and it is a text length or a textOffset()',
+      withOffset.map(a => (a.length === 5 || (a.length === 6 && a[5] === 'ev')) && /(fullText\.length|\.textAt|textOffset\()/.test(a[4])), withOffset.map(() => true));
     check('a path with an agent id passes none: its rows belong to one agent\'s own text, not the turn\'s',
       agentTagged.map(a => a.length), [4, 4]);
     check('startTask shifts an engine event by what its turn already holds, through textOffset()',
-      /addToolRow\(sessionId, ev\.name, ev\.input, null, toolInput\.textOffset\(fullText\.length, ev\.textAt\)\)/.test(src), true);
+      /addToolRow\(sessionId, ev\.name, ev\.input, null, toolInput\.textOffset\(fullText\.length, ev\.textAt\), ev\)/.test(src), true);
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

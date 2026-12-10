@@ -2,6 +2,7 @@
 const { Client } = require('ssh2');
 const { remoteEnvPrelude, remoteEnvProbeCommand, parseRemoteEnvProbe } = require('./remote-env');
 const { StringDecoder } = require('string_decoder');
+const { toolResultsOf } = require('./tool-input');
 const os  = require('os');
 const path = require('path');
 const fs  = require('fs');
@@ -216,7 +217,7 @@ class ClaudeSSH {
     }
 
     const h = {
-      onText: null, onTool: null, onDone: null, onError: null,
+      onText: null, onTool: null, onToolResult: null, onDone: null, onError: null,
       onSessionId: null, onThinking: null, onRateLimit: null, onResult: null,
       onUsage: null,
       _deltaBlocks: new Set(), _hasEmittedText: false,
@@ -491,6 +492,7 @@ class ClaudeSSH {
     return {
       onText(fn)      { h.onText      = fn; return this; },
       onTool(fn)      { h.onTool      = fn; return this; },
+      onToolResult(fn){ h.onToolResult = fn; return this; },       // 9.0.0, T3 — see claude-cli.js
       onDone(fn)      { h.onDone      = fn; return this; },
       onError(fn)     { h.onError     = fn; return this; },
       onSessionId(fn) { h.onSessionId = fn; return this; },
@@ -530,8 +532,11 @@ class ClaudeSSH {
         const b = blocks[i], streamed = h._deltaBlocks.has(i);
         if (b.type === 'text'     && b.text     && h.onText     && !streamed) { h._hasEmittedText = true; h.onText(b.text); }
         else if (b.type === 'thinking' && b.thinking && h.onThinking && !streamed) h.onThinking(b.thinking);
-        else if (b.type === 'tool_use' && h.onTool) h.onTool(b.name, typeof b.input === 'string' ? b.input : JSON.stringify(b.input));
+        else if (b.type === 'tool_use' && h.onTool) h.onTool(b.name, typeof b.input === 'string' ? b.input : JSON.stringify(b.input), b.id);
       }
+    }
+    if (data.type === 'user' && h.onToolResult) {
+      for (const r of toolResultsOf(data)) h.onToolResult(r);
     }
 
     if (data.type === 'rate_limit_event' && data.rate_limit_info && h.onRateLimit) h.onRateLimit(data.rate_limit_info);
