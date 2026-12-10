@@ -1947,6 +1947,8 @@ async function startTask(task) {
       }
       stmts.setTaskInProgress.run(task.id);
     })();
+    // Before the agent looks at the tree: a dependent task's worktree predates its dependency's merge.
+    syncDependentWorktree(task);
     // Build prompt
     const parts = [task.title];
     if (task.description?.trim()) parts.push(task.description.trim());
@@ -3930,6 +3932,32 @@ function setupUnitWorktree(kind, unitId, requestedWorkdir) {
       stderr: String(e?.stderr || '').slice(0, 500),
     });
     throw e;
+  }
+}
+
+// A task's worktree is cut when its CARD is created. A task that depends on another is created
+// before that one runs and merges, so by the time the dependency gate lets it start, the code it
+// depends on is on the default branch but not in the tree the agent will work in. Bring the tree
+// up to date first — fast-forward only, and only when the task has done nothing of its own yet
+// (worktree-manager.syncWorktreeToDefault). Chain members are left alone: they share one tree and
+// session, so "the previous task's work" is already in it. Never throws; a failure is the old
+// behaviour.
+function syncDependentWorktree(task) {
+  try {
+    if (!task || task.chain_id || !task.git_root || !task.workdir || !task.git_branch) return null;
+    let deps = [];
+    try { deps = JSON.parse(task.depends_on || '[]'); } catch {}
+    if (!Array.isArray(deps) || !deps.length) return null;
+    const r = WM.syncWorktreeToDefault({
+      worktreeDir: task.workdir, projectDir: task.git_root,
+      defaultBranch: WM.getDefaultBranch(task.git_root), branch: task.git_branch,
+    });
+    if (r.synced) log.info('dependent task worktree brought up to date', { taskId: task.id, commits: r.behind, branch: task.git_branch });
+    else if (r.reason === 'error') log.warn('could not bring the dependent task worktree up to date', { taskId: task.id, error: r.error });
+    return r;
+  } catch (e) {
+    log.warn('could not bring the dependent task worktree up to date', { taskId: task.id, error: e?.message });
+    return null;
   }
 }
 
