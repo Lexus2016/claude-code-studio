@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { StringDecoder } = require('string_decoder');
 const { agentsMdPreamble } = require('./agents-md');
 const { attachmentFileName } = require('./attachment-files');
+const { toolResultsOf } = require('./tool-input');
 
 // Kill a child process and its tree. On Windows `proc.kill()` only kills the
 // direct child (cmd.exe), leaving grandchildren (node.exe) orphaned.
@@ -372,7 +373,7 @@ class ClaudeCLI {
     // Close stdin immediately (non-interactive)
     proc.stdin.end();
 
-    const h = { onText: null, onTool: null, onDone: null, onError: null, onSessionId: null, onThinking: null, onRateLimit: null, onResult: null, _deltaBlocks: new Set(), _detectedSid: sessionId || null };
+    const h = { onText: null, onTool: null, onToolResult: null, onDone: null, onError: null, onSessionId: null, onThinking: null, onRateLimit: null, onResult: null, _deltaBlocks: new Set(), _detectedSid: sessionId || null };
     const stdoutDecoder = new StringDecoder('utf8');
     const stderrDecoder = new StringDecoder('utf8');
     let buffer = '', stderrBuf = '', detectedSid = sessionId || null;
@@ -565,6 +566,9 @@ class ClaudeCLI {
     return {
       onText(fn) { h.onText = fn; return this; },
       onTool(fn) { h.onTool = fn; return this; },
+      // 9.0.0, T3: fn({ id, isError, brief }) once per tool_result in a `user` record; the call it answers
+      // is the one onTool announced with the same id (its third argument).
+      onToolResult(fn) { h.onToolResult = fn; return this; },
       onDone(fn) { h.onDone = fn; return this; },
       onError(fn) { h.onError = fn; return this; },
       onSessionId(fn) { h.onSessionId = fn; return this; },
@@ -634,9 +638,14 @@ class ClaudeCLI {
         }
         else if (b.type === 'thinking' && b.thinking && h.onThinking && !streamed) h.onThinking(b.thinking);
         else if (b.type === 'tool_use' && h.onTool) {
-          h.onTool(b.name, typeof b.input === 'string' ? b.input : JSON.stringify(b.input));
+          h.onTool(b.name, typeof b.input === 'string' ? b.input : JSON.stringify(b.input), b.id);
         }
       }
+    }
+    // A tool's answer arrives as a `user` record (never an `assistant` one): top-level type, tool_result
+    // blocks in message.content — probed on CLI 2.1.337 with the flags this file passes.
+    if (data.type === 'user' && h.onToolResult) {
+      for (const r of toolResultsOf(data)) h.onToolResult(r);
     }
     // Rate limit event
     if (data.type === 'rate_limit_event' && data.rate_limit_info && h.onRateLimit) {

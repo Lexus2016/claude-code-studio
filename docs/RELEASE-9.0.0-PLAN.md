@@ -57,8 +57,15 @@ non-blank characters (`_rebaseTimeline`); only a server text that is not an exte
 "all the text, then the calls". A chat from before 9.0, a mixed turn and an agent turn keep the counters
 bar they had. Expanding a stored group reads its rows through the new bounded endpoint
 `GET /api/sessions/:id/tool-inputs`. **Found only in the browser, not by any unit test:** the first version
-degraded the timeline after a tab switch — which is what the rebase and its wiring pin are for. T3 (the
-`tool_result` frame) and T4 (diff cards) follow.
+degraded the timeline after a tab switch — which is what the rebase and its wiring pin are for.
+**T3a — what a call ANSWERED, server side, no visible change yet.** Every transport now reads the `user`
+record that answers a call (API and SSH through `onToolResult`, the subscription engine from the transcript)
+and the answer is stored on the call's own row: `tool_error` (1 failed / 0 answered / NULL unknown) and, for a
+FAILED call only, `tool_brief` — one line, ~160 characters, the exit-code line joined to the stderr line
+(53% of real failures lead with a bare `Exit code N`; 7% arrive wrapped in `<tool_use_error>`). A success's
+output is never previewed, so it is on no frame, in no row and in no export — the studio stored no tool output
+at all before, and output is where secrets turn up. The new `tool_result` frame is additive. T3b (the errors
+count in a group head, the failed row marked) and T4 (diff cards) follow.
 
 **U — done (#175).** U1 (autoscroll follows the gesture), U2 (digits and Enter on question cards) and
 U3 (`.pre-header` not selectable). **U4 (three CSS variables) is not built, on purpose:**

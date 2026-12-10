@@ -6,7 +6,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { toolRowContent, toolFrameInput, textOffset, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS } = require('../tool-input');
+const { toolRowContent, toolFrameInput, textOffset, toolResultBrief, toolResultText, toolResultSummary, toolResultsOf, toolResultFrame, cleanToolUseId, TOOL_BRIEF_CAP, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS } = require('../tool-input');
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -204,6 +204,113 @@ test('the catch-up path stores what the engine built, with no second cut of its 
   assert.ok(at > 0);
   const block = server.slice(at, at + 1400);
   assert.ok(!/substring|\.slice\(/.test(block.split('insertAt.run')[1].split('\n')[0]), 'catch-up must insert e.content as it is');
+});
+
+// ─── what a call ANSWERED (T3) ───────────────────────────────────────────────────────────────────
+console.log('toolResultBrief: the one line that says why a call failed');
+check('the cap is 160', TOOL_BRIEF_CAP, 160);
+test('a bare "Exit code N" (53% of real failures) is joined to the line after it', () => {
+  assert.strictEqual(toolResultBrief('Exit code 2\nls: /srv/x: No such file or directory\nmore'), 'Exit code 2 — ls: /srv/x: No such file or directory');
+  assert.strictEqual(toolResultBrief('Exit code 127'), 'Exit code 127', 'with nothing after it, it stands alone');
+  assert.strictEqual(toolResultBrief('Exit code 1: not a bare line'), 'Exit code 1: not a bare line', 'only a BARE exit-code line is joined');
+});
+test('the <tool_use_error> wrapper (7% of real failures) is stripped, in either case, split over lines', () => {
+  assert.strictEqual(toolResultBrief('<tool_use_error>File does not exist.</tool_use_error>'), 'File does not exist.');
+  assert.strictEqual(toolResultBrief('<TOOL_USE_ERROR>\nBoom\n</TOOL_USE_ERROR>'), 'Boom');
+});
+test('ANSI colour, control characters and blank lines are not part of the line; spaces collapse', () => {
+  assert.strictEqual(toolResultBrief('\n\n  \x1b[31;1mError:\x1b[0m   boom\x07\x00 happened  \nnext'), 'Error: boom happened');
+  assert.strictEqual(toolResultBrief('a\tb\r\nc'), 'a b');
+});
+test('a block array uses its text blocks only; an image, a document or a tool reference has no text', () => {
+  assert.strictEqual(toolResultBrief([{ type: 'image' }, { type: 'text', text: '  \n first   line ' }, { type: 'text', text: 'second' }]), 'first line');
+  assert.strictEqual(toolResultBrief([{ type: 'image' }, { type: 'document' }, { type: 'tool_reference' }]), '');
+});
+test('the cap is 160 code points, an ellipsis marks the cut, and a surrogate pair is never split', () => {
+  const long = toolResultBrief('x'.repeat(500));
+  assert.strictEqual(long.length, 160);
+  assert.ok(long.endsWith('…'));
+  const edge = toolResultBrief('a'.repeat(158) + '😀😀');
+  assert.ok(!lone.test(edge), 'a lone surrogate would make the frame invalid JSON text');
+  assert.ok(edge.length <= 160);
+  assert.strictEqual(toolResultBrief('y'.repeat(160)), 'y'.repeat(160), 'exactly the cap is not cut');
+});
+test('it never throws, whatever the content is', () => {
+  const circular = {}; circular.self = circular;
+  const hostile = { get type() { throw new Error('getter'); } };
+  for (const c of [undefined, null, 0, 42, true, {}, [], circular, [null, undefined, 5, 'x', hostile], Symbol.iterator, () => 1, [{ type: 'text', text: 5 }], [{ type: 'text' }]]) {
+    assert.strictEqual(typeof toolResultBrief(c), 'string', String(c));
+  }
+});
+test('it is bounded: a 20 MB result is read for its first lines only', () => {
+  const huge = 'Exit code 1\n' + 'boom '.repeat(4 * 1024 * 1024);
+  const t0 = process.hrtime.bigint();
+  const out = toolResultBrief(huge);
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  assert.ok(out.startsWith('Exit code 1 — boom'), out.slice(0, 40));
+  assert.ok(ms < 250, `took ${ms} ms`);
+  assert.ok(toolResultText(huge).length <= 4000);
+});
+
+console.log('toolResultSummary / toolResultsOf / toolResultFrame: the answer, and nothing else');
+test('a failed call carries its preview; a successful one carries NONE, whatever it printed', () => {
+  assert.deepStrictEqual(toolResultSummary({ type: 'tool_result', tool_use_id: 'toolu_1', is_error: true, content: 'Exit code 1\nboom' }), { id: 'toolu_1', isError: true, brief: 'Exit code 1 — boom' });
+  assert.deepStrictEqual(toolResultSummary({ type: 'tool_result', tool_use_id: 'toolu_1', is_error: false, content: 'TOKEN=secret' }), { id: 'toolu_1', isError: false, brief: '' });
+  assert.deepStrictEqual(toolResultSummary({ type: 'tool_result', tool_use_id: 'toolu_1', content: 'no flag at all' }), { id: 'toolu_1', isError: false, brief: '' });
+  assert.strictEqual(toolResultSummary({ type: 'tool_result', tool_use_id: 'toolu_1', is_error: 'true', content: 'x' }).isError, false, 'only a real true is an error');
+});
+test('a block that is not a tool_result, or has no usable id, is nothing', () => {
+  for (const b of [null, undefined, 5, {}, { type: 'text', text: 'x' }, { type: 'tool_result' }, { type: 'tool_result', tool_use_id: '' }, { type: 'tool_result', tool_use_id: 7 }]) {
+    assert.strictEqual(toolResultSummary(b), null, JSON.stringify(b));
+  }
+});
+test('the id is bounded text: control characters out, 80 characters at most', () => {
+  assert.strictEqual(cleanToolUseId('toolu_\x00\x1b01ABC'), 'toolu_01ABC');
+  assert.strictEqual(cleanToolUseId('t'.repeat(500)).length, 80);
+  assert.strictEqual(cleanToolUseId(''), null);
+  assert.strictEqual(cleanToolUseId(undefined), null);
+  assert.strictEqual(cleanToolUseId({}), null);
+});
+test('toolResultsOf reads a user record (a stream-json event and a transcript line are the same shape) and nothing else', () => {
+  const rec = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'hi' }, { type: 'tool_result', tool_use_id: 'a', is_error: true, content: 'e1' }, { type: 'tool_result', tool_use_id: 'b', content: 'ok' }] } };
+  assert.deepStrictEqual(toolResultsOf(rec), [{ id: 'a', isError: true, brief: 'e1' }, { id: 'b', isError: false, brief: '' }]);
+  for (const r of [null, undefined, {}, { type: 'assistant', message: { content: [{ type: 'tool_result', tool_use_id: 'a' }] } }, { type: 'user' }, { type: 'user', message: { content: 'a string' } }]) {
+    assert.deepStrictEqual(toolResultsOf(r), [], JSON.stringify(r));
+  }
+});
+test('the frame: additive, a failure carries its line, a success CANNOT carry one even if handed one', () => {
+  assert.deepStrictEqual(toolResultFrame({ id: 'a', isError: true, brief: 'why' }, { tabId: 't1' }), { type: 'tool_result', id: 'a', isError: true, brief: 'why', tabId: 't1' });
+  assert.deepStrictEqual(toolResultFrame({ id: 'a', isError: false, brief: 'LEAK' }), { type: 'tool_result', id: 'a', isError: false, brief: '' });
+});
+
+console.log('the answer has ONE writer and ONE frame builder');
+test('only tool-input.js spells the tool_result frame type', () => {
+  const claudeCli = fs.readFileSync(path.join(__dirname, '..', 'claude-cli.js'), 'utf8');
+  const claudeSsh = fs.readFileSync(path.join(__dirname, '..', 'claude-ssh.js'), 'utf8');
+  for (const [name, src] of [['server.js', server], ['claude-interactive.js', engine], ['claude-cli.js', claudeCli], ['claude-ssh.js', claudeSsh]]) {
+    assert.strictEqual(count(src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n'), /type:\s*['"]tool_result['"]/g), 0, `${name} builds a tool_result frame by hand`);
+  }
+});
+test('server.js writes an answer in exactly one place (saveToolResult) and one statement', () => {
+  assert.strictEqual(count(server, /setToolResult\.run\(/g), 1);
+  assert.strictEqual(count(server, /UPDATE messages SET tool_error/g), 1);
+  assert.strictEqual(count(server, /toolInput\.toolResultFrame\(/g), 1, 'the frame is built in saveToolResult only');
+});
+test('every single-agent streamed path (runCliSingle, runSshSingle, the Kanban API loop) handles the answer; the engine consumers pass it on the event', () => {
+  assert.strictEqual(count(server, /\.onToolResult\(/g), 3);
+  assert.strictEqual(count(server, /addToolRow\((?:[^()]|\([^()]*\))*, ev\)/g), 3, 'the two chat/Telegram engine consumers and startTask\'s engine loop');
+  assert.ok(/toolResultsOf\(rec\)/.test(engine) && /wsSend\(toolResultFrame\(r\)\)/.test(engine));
+});
+test('both parsers read the answer from a `user` record and pass the call id on', () => {
+  for (const f of ['claude-cli.js', 'claude-ssh.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    assert.strictEqual(count(src, /toolResultsOf\(data\)/g), 1, f);
+    assert.ok(/h\.onTool\(b\.name, [^;]*, b\.id\)/.test(src), `${f} must pass b.id as onTool's third argument`);
+  }
+});
+test('multi-agent and bot paths store NO answer: their rows belong to one agent, not the turn', () => {
+  const botLine = server.split('\n').find(l => /addToolRow\(sessionId, n, i, bot\.id\)/.test(l));
+  assert.ok(botLine && !/, ev\)|toolCalls/.test(botLine), 'the bot path must stay as it was');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

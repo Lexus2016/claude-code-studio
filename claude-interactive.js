@@ -33,7 +33,7 @@ const { findClaudeBin, cleanSessionName } = require('./claude-cli');
 const { agentsMdPreamble } = require('./agents-md');
 const { seedClaudeFirstRun, SKIP_BYPASS_WARNING_SETTINGS, claudeProjectsDir } = require('./claude-firstrun');
 const runContinuation = require('./run-continuation');
-const { toolRowContent, toolFrameInput } = require('./tool-input');
+const { toolRowContent, toolFrameInput, toolResultsOf, toolResultFrame, cleanToolUseId } = require('./tool-input');
 // ONE definition of the socket name, imported — never a second copy of the string.
 const { TMUX_SOCKET } = require('./terminal-bridge');
 
@@ -1097,6 +1097,7 @@ async function runInteractiveSingle(params) {
     let shapeKey = null, shapePolls = 0;
     let busyReason = null;            // which paneBusy signal fired last poll — named in the idle-timeout error (#130)
     const openTools = new Map();      // tool calls the transcript opened and has not answered (#156)
+    const toolEventById = new Map();  // tool_use id -> its entry in toolEvents, so the answer lands on the call (9.0.0, T3)
     const bgState = runContinuation.newBackgroundState(); // background shells started and not collected (#156)
     let exitReason = 'end_turn';      // which door the loop left through — the net below overrides it (#156)
     let lastBytesAt = start;          // last time the transcript grew — the chat's own notion of "silent" (#154)
@@ -1180,6 +1181,14 @@ async function runInteractiveSingle(params) {
             // opened, which is all this loop needs from them (#156). Everything else —
             // typed text, system, attachment records — is still ignored.
             trackToolCalls(openTools, rec);
+            // The answers (9.0.0, T3): the same `user` record that closes a call also says whether it failed.
+            // The result goes onto the event the server will store AND onto the wire, so a live chat and a
+            // reload agree. Only a failed call carries a preview (tool-input.js says why).
+            for (const r of toolResultsOf(rec)) {
+              const ev = toolEventById.get(r.id);
+              if (ev) { ev.isError = r.isError; ev.brief = r.brief; }
+              wsSend(toolResultFrame(r));
+            }
             if (rec.type !== 'assistant') continue;
             const blocks = rec.message?.content;
             if (Array.isArray(blocks)) {
@@ -1198,10 +1207,13 @@ async function runInteractiveSingle(params) {
                   const input = toolRowContent(block.name, block.input || {});
                   // `textAt`: how much text the turn had when this call was made — the server stores it so a
                   // reload can put the call where it happened (9.0.0, T2). Relative to THIS run's fullText.
-                  toolEvents.push({ name: block.name, input, textAt: fullText.length });
+                  const useId = cleanToolUseId(block.id);
+                  const ev = { id: useId, name: block.name, input, textAt: fullText.length };
+                  toolEvents.push(ev);
+                  if (useId) toolEventById.set(useId, ev);
                   runContinuation.applyBackgroundTool(bgState, block.name, block.input);
                   sawOutput = true;
-                  wsSend({ type: 'tool', tool: block.name, input: toolFrameInput(block.name, block.input || {}) });
+                  wsSend({ type: 'tool', tool: block.name, input: toolFrameInput(block.name, block.input || {}), ...(useId ? { id: useId } : {}) });
                 }
               }
             }

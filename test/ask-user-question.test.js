@@ -37,12 +37,13 @@ function loadOnTool() {
   const close = src.indexOf('\n      })', open);
   assert.notStrictEqual(close, -1, 'end of the onTool handler not found');
   const arrow = src.slice(open + 1, close + '\n      }'.length);
-  assert.ok(/^\(\s*name\s*,\s*inp\s*\)\s*=>/.test(arrow), `unexpected handler signature: ${arrow.slice(0, 40)}`);
+  assert.ok(/^\(\s*name\s*,\s*inp\s*(?:,\s*useId\s*)?\)\s*=>/.test(arrow), `unexpected handler signature: ${arrow.slice(0, 40)}`);
   // The handler's closure references: the real module plus the turn-level background
   // state it folds each tool call into, plus the two functions every tool call goes through
-  // (addToolRow / toolFrame — release 9.0.0, track T1). Passed as parameters rather than
-  // stubbed away, so this test keeps exercising the real module and the real door.
-  return new Function('ws', 'sessionId', 'tabId', 'runContinuation', 'bgState', 'addToolRow', 'toolFrame', 'fullText', `return (${arrow});`);
+  // (addToolRow / toolFrame — release 9.0.0, track T1), plus the turn's call map and the function that
+  // fills it (T3). Passed as parameters rather than stubbed away, so this test keeps exercising the real
+  // module and the real door.
+  return new Function('ws', 'sessionId', 'tabId', 'runContinuation', 'bgState', 'addToolRow', 'toolFrame', 'fullText', 'toolCalls', 'noteToolCall', 'toolInput', `return (${arrow});`);
 }
 
 // The door itself, lifted from server.js as source text (it closes over `stmts` and the
@@ -57,16 +58,18 @@ function loadDoor() {
     assert.notStrictEqual(end, -1, `end of ${name} not found`);
     return src.slice(at, end + 2);
   };
-  return new Function('stmts', 'toolInput', `${grab('addToolRow')}\n${grab('toolFrame')}\nreturn { addToolRow, toolFrame };`);
+  return new Function('stmts', 'toolInput', `${grab('addToolRow')}\n${grab('toolFrame')}\n${grab('noteToolCall')}\nreturn { addToolRow, toolFrame, noteToolCall };`);
 }
 
-function run(toolName, input, priorText = '') {
-  const sent = [], rows = [];
+function run(toolName, input, priorText = '', useId) {
+  const sent = [], rows = [], toolCalls = new Map();
   const ws = { send: s => sent.push(JSON.parse(s)) };
-  const stmts = { addToolMsg: { run: (...a) => rows.push(a) } };            // (sessionId, content, tool_name, agent_id, text_at)
-  const door = loadDoor()(stmts, require('../tool-input'));
-  loadOnTool()(ws, 42, null, require('../run-continuation'), require('../run-continuation').newBackgroundState(), door.addToolRow, door.toolFrame, priorText)(toolName, input);
-  return { sent, rows };
+  // (sessionId, content, tool_name, agent_id, text_at, tool_error, tool_brief) -> the insert's info, as better-sqlite3 gives it
+  const stmts = { addToolMsg: { run: (...a) => { rows.push(a); return { lastInsertRowid: rows.length }; } } };
+  const toolInput = require('../tool-input');
+  const door = loadDoor()(stmts, toolInput);
+  loadOnTool()(ws, 42, null, require('../run-continuation'), require('../run-continuation').newBackgroundState(), door.addToolRow, door.toolFrame, priorText, toolCalls, door.noteToolCall, toolInput)(toolName, input, useId);
+  return { sent, rows, toolCalls };
 }
 
 const QUESTION = JSON.stringify({
@@ -103,6 +106,27 @@ check('the call is stored with how much text the turn had produced (the offset T
   const { rows } = run('AskUserQuestion', QUESTION, prior);
   assert.strictEqual(rows.length, 1);
   assert.strictEqual(rows[0][4], prior.length, `text_at was ${rows[0][4]}`);
+});
+
+check('the tool_use id rides the frame and the call is remembered for its answer (9.0.0, T3)', () => {
+  const { sent, rows, toolCalls } = run('AskUserQuestion', QUESTION, '', 'toolu_01ABC');
+  const frame = sent.find(f => f.tool === 'AskUserQuestion');
+  assert.strictEqual(frame.id, 'toolu_01ABC');
+  assert.deepStrictEqual([...toolCalls.entries()], [['toolu_01ABC', { row: 1, shown: true }]]);
+  assert.strictEqual(rows[0][5], null, 'the answer is not known yet: tool_error stays NULL until it arrives');
+});
+
+check('a HIDDEN tool is stored and remembered, but the page is told nothing about it or its answer', () => {
+  const { sent, toolCalls } = run('ask_user', '{"question":"x"}', '', 'toolu_01HID');
+  assert.deepStrictEqual(sent, []);
+  assert.deepStrictEqual([...toolCalls.entries()], [['toolu_01HID', { row: 1, shown: false }]]);
+});
+
+check('without an id (an older CLI) nothing is remembered and nothing breaks', () => {
+  const { sent, toolCalls } = run('AskUserQuestion', QUESTION);
+  assert.ok(sent.find(f => f.tool === 'AskUserQuestion'));
+  assert.strictEqual(toolCalls.size, 0);
+  assert.ok(!('id' in sent.find(f => f.tool === 'AskUserQuestion')), 'no id key at all, not id: undefined');
 });
 
 check('an unknown future tool is forwarded too (no whitelist)', () => {

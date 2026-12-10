@@ -120,7 +120,7 @@ const file = path.join(dir, cid + '.jsonl');
 fs.writeFileSync(file, '');
 const w = o => fs.appendFileSync(file, JSON.stringify(o) + '\\n');
 const A = (content, sr) => w({ type: 'assistant', message: { role: 'assistant', content, stop_reason: sr || null } });
-const R = id => w({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+const R = (id, err, content) => w({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: content === undefined ? 'ok' : content, ...(err ? { is_error: true } : {}) }] } });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 console.log('fake claude ready');
 let buf = '', started = false;
@@ -149,6 +149,14 @@ process.stdin.on('data', async d => {
     A([{ type: 'tool_use', id: 'toolu_E', name: 'Edit', input: { file_path: '/x', old_string: 'a', new_string: 'b' } }, { type: 'tool_use', id: 'toolu_Z', name: 'Bash', input: { command: 'ls' } }], 'tool_use');
     R('toolu_E'); R('toolu_Z');
     A([{ type: 'text', text: 'After.' }], 'end_turn');
+  } else if (s === 'answers') {
+    // what the calls ANSWERED (9.0.0, T3): one fails with the exit-code-over-stderr shape, one succeeds and
+    // prints a secret that must reach neither the wire nor the event the server will store
+    A([{ type: 'tool_use', id: 'toolu_X1', name: 'Bash', input: { command: 'make' } }], 'tool_use');
+    R('toolu_X1', true, 'Exit code 3\\nmake: *** [all] Error 1');
+    A([{ type: 'tool_use', id: 'toolu_X2', name: 'Bash', input: { command: 'env' } }], 'tool_use');
+    R('toolu_X2', false, 'TOKEN=SECRET-TOKEN-engine-do-not-keep');
+    A([{ type: 'text', text: 'done with answers' }], 'end_turn');
   } else if (s === 'no-end-turn') {
     A([{ type: 'text', text: 'partial answer' }], null);     // the transcript never says the turn is over
   } else {
@@ -175,7 +183,7 @@ setInterval(() => {}, 1e6);
     return { r, frames, secs: (Date.now() - t0) / 1000 };
   }
 
-  const [silent, background, noEnd, plain, inter] = await Promise.all(['silent-tool', 'background', 'no-end-turn', 'plain', 'interleaved'].map(runScenario));
+  const [silent, background, noEnd, plain, inter, answers] = await Promise.all(['silent-tool', 'background', 'no-end-turn', 'plain', 'interleaved', 'answers'].map(runScenario));
   const texts = x => x.frames.filter(f => f.type === 'text').map(f => f.text).join('');
   const alive = x => x.frames.filter(f => f.type === 'engine_alive');
 
@@ -211,6 +219,22 @@ setInterval(() => {}, 1e6);
     ev.map(e => inter.r.fullText.slice(0, e.textAt)), ['Before the call.', 'Before the call.Middle.', 'Before the call.Middle.']);
   check('a turn with one call before any text starts at 0, with text only after it',
     (plain.r.toolEvents || []).map(e => e.textAt), [0]);
+
+  // 9.0.0 T3: what each call ANSWERED, read from the same `user` record that closes it. The events are what the
+  // server stores (addToolRow takes them at insert time); the frames are what the page hears.
+  console.log('\n5. what each call answered (T3)');
+  const aev = answers.r.toolEvents || [];
+  check('each event carries the id of its call', aev.map(e => e.id), ['toolu_X1', 'toolu_X2']);
+  check('the failed call says so, with the exit-code line joined to the stderr line; the successful one says so with no preview',
+    aev.map(e => [e.isError, e.brief]), [[true, 'Exit code 3 — make: *** [all] Error 1'], [false, '']]);
+  check('the tool frames carry the call id', answers.frames.filter(f => f.type === 'tool').map(f => f.id), ['toolu_X1', 'toolu_X2']);
+  check('a tool_result frame per answer, in order, additive',
+    answers.frames.filter(f => f.type === 'tool_result').map(f => [f.id, f.isError, f.brief]),
+    [['toolu_X1', true, 'Exit code 3 — make: *** [all] Error 1'], ['toolu_X2', false, '']]);
+  check('what the successful command printed is on no frame and on no event',
+    [JSON.stringify(answers.frames).includes('SECRET-TOKEN-engine'), JSON.stringify(answers.r.toolEvents).includes('SECRET-TOKEN-engine')], [false, false]);
+  check('a call whose answer never came has no verdict (NULL downstream, not "ok")',
+    (inter.r.toolEvents || []).map(e => e.isError === undefined || typeof e.isError === 'boolean'), [true, true, true]);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

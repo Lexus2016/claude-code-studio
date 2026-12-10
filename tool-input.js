@@ -130,4 +130,86 @@ function textOffset(base, at) {
   return Number.isSafeInteger(sum) ? sum : null;
 }
 
-module.exports = { toolRowContent, toolFrameInput, textOffset, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS };
+// ─── What a tool call ANSWERED (release 9.0.0, T3) ──────────────────────────────────────────────
+// The CLI answers every tool_use with a tool_result block in a `user` record — `{ tool_use_id, is_error,
+// content }`, `content` a string or an array of blocks. The same record shape comes out of the
+// `--output-format stream-json` pipe (API and SSH) and out of the interactive TUI's transcript file,
+// which is why ONE reader serves all three transports.
+//
+// What is kept is deliberately small. Until now the studio stored no tool OUTPUT at all, and output is
+// where secrets turn up (`env`, `cat .env`, a curl that echoes its headers). So: whether the call
+// FAILED is kept for every call, and a one-line preview only for a failed one — the line that says what
+// went wrong, which is what a reader scanning a collapsed group wants. A preview of a success is never
+// built, so it cannot be sent, stored or exported.
+//
+// Measured on this machine's own 144 449 results (2 336 of them errors, all string-valued): 53% of the
+// errors lead with a bare `Exit code N` line — a naive "first line" would read "Exit code 1" for every
+// failed command — and 7% are wrapped in <tool_use_error>…</tool_use_error>; 68% span several lines.
+const TOOL_BRIEF_CAP = 160;
+const BRIEF_SCAN = 4000;                    // a result can be megabytes; the first lines are all that is read
+const ANSI_RE = /\x1b\[[0-9;?]*[ -\/]*[@-~]/g;
+const CTRL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
+
+// The text of a result's `content`: a string as it is, an array of blocks as its text blocks joined by
+// newlines (images, documents and tool references carry no text), anything else as nothing. Bounded.
+function toolResultText(content) {
+  if (typeof content === 'string') return content.slice(0, BRIEF_SCAN);
+  if (!Array.isArray(content)) return '';
+  let out = '';
+  for (const b of content) {
+    if (b && b.type === 'text' && typeof b.text === 'string') {
+      out += (out ? '\n' : '') + b.text;
+      if (out.length >= BRIEF_SCAN) break;
+    }
+  }
+  return out.slice(0, BRIEF_SCAN);
+}
+
+// One line, ~160 characters, for a FAILED call: tags and escapes stripped, the first non-blank line, with a
+// bare `Exit code N` joined to the line after it ("Exit code 2 — ls: no such file"). Cut on a code-point
+// boundary and marked with an ellipsis. Returns '' when there is nothing to say. Never throws.
+function toolResultBrief(content) {
+  try {
+    const text = toolResultText(content).replace(ANSI_RE, '').replace(/<\/?tool_use_error>/gi, '').replace(CTRL_RE, '');
+    const lines = text.split(/\r\n|\r|\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (!lines.length) return '';
+    let line = lines[0];
+    if (/^Exit code -?\d+$/i.test(line) && lines[1]) line += ' — ' + lines[1];
+    if (line.length <= TOOL_BRIEF_CAP) return line;
+    return cutSafe(line, TOOL_BRIEF_CAP - 1) + '…';
+  } catch { return ''; }
+}
+
+// The id that pairs a result with its call. It comes from the CLI (`toolu_…`) but is data all the same: a
+// string, bounded, no control characters — or null, and then the pair simply cannot be made.
+function cleanToolUseId(id) {
+  if (typeof id !== 'string' || !id) return null;
+  const clean = id.replace(CTRL_RE, '').slice(0, 80);
+  return clean || null;
+}
+
+// A tool_result block -> { id, isError, brief }, or null when it is not one / has no usable id.
+function toolResultSummary(block) {
+  if (!block || block.type !== 'tool_result') return null;
+  const id = cleanToolUseId(block.tool_use_id);
+  if (!id) return null;
+  const isError = block.is_error === true;
+  return { id, isError, brief: isError ? toolResultBrief(block.content) : '' };
+}
+
+// Every result in a `user` record (stream-json event or transcript line alike). [] for anything else.
+function toolResultsOf(rec) {
+  if (!rec || rec.type !== 'user') return [];
+  const content = rec.message && rec.message.content;
+  if (!Array.isArray(content)) return [];
+  const out = [];
+  for (const b of content) { const s = toolResultSummary(b); if (s) out.push(s); }
+  return out;
+}
+
+// The WebSocket frame for one result. The only place that spells `type: 'tool_result'`.
+function toolResultFrame(sum, extra) {
+  return { type: 'tool_result', id: sum.id, isError: !!sum.isError, brief: sum.isError ? String(sum.brief || '') : '', ...extra };
+}
+
+module.exports = { toolRowContent, toolFrameInput, textOffset, toolResultText, toolResultBrief, toolResultSummary, toolResultsOf, toolResultFrame, cleanToolUseId, TOOL_BRIEF_CAP, FULL_CAP, LEGACY_ROW_CAP, LEGACY_FRAME_CAP, FULL_TOOLS };
