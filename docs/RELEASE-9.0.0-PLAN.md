@@ -29,6 +29,31 @@ tool call no longer ends the turn, and a quiet turn says it is alive · #164/#16
 on-screen keyboard · **#168 a tab shows when its chat waits for you; "Go to…" finds chats and takes
 the keyboard.**
 
+## Status (updated with each PR)
+
+**A — engine hardening pack: done.** #169 (items 1 and 3: a suspended process is not a quiet
+agent; transcripts are read from `CLAUDE_CONFIG_DIR`), #170 (4: every git call has a time budget),
+#171 (2: a dependent task starts on the code its dependency produced), #172 (5 and 13: output
+dropped for a slow browser is repaired by a full repaint; a late viewer gets the modes tmux can
+report; a keyboard paste is bracketed by the pane). **12a is declined**, with measurements: on CLI
+2.1.337 one `C-u` clears a one-line draft but only the LAST line of a multi-line one, nothing in the
+repository or the issues reports a leftover draft, the engine does not create one, and a blind
+`C-u` would silently destroy text a person typed into the engine's pane.
+
+Two things the pack taught that the rest of the plan must respect: **a test that reads tmux must
+be written against the OLDEST tmux we run on** (`ubuntu-latest` has 3.4, the Debian image 3.3a — #172
+failed six checks on CI that passed on a 3.8 laptop), and **a report's `✔` is not a measurement**
+(three items changed shape when read against `main`).
+
+**T — in progress.** T1 (the one door for a tool call, 32 KB for Edit/MultiEdit/Write) is in its
+PR. Facts it established for T2–T4: `getMsgsLite` already blanks `content` for tool rows, so a
+bigger cap costs opening a chat nothing, but a diff card after a reload needs a lazy per-row fetch;
+the CLI-transcript import stored tool input with no cap at all; and the real data is overwhelmingly
+tool calls — the longest local chat is 787 rows, 785 of them tool calls, and renders as TWO bubbles
+(the most text-rich one is 8 messages and 332 tool calls). Readers of an assistant `text` row that
+take "the last one" as the answer exist (Telegram), so T2 stores text offsets on the tool rows as an
+additive nullable column instead of splitting the text row.
+
 ## In scope, in this order
 
 | # | Item | Size | Source | Notes |

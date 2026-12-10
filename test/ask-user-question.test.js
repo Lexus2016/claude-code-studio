@@ -39,16 +39,33 @@ function loadOnTool() {
   const arrow = src.slice(open + 1, close + '\n      }'.length);
   assert.ok(/^\(\s*name\s*,\s*inp\s*\)\s*=>/.test(arrow), `unexpected handler signature: ${arrow.slice(0, 40)}`);
   // The handler's closure references: the real module plus the turn-level background
-  // state it folds each tool call into. Passed as parameters rather than stubbed away,
-  // so this test keeps exercising the real module.
-  return new Function('ws', 'stmts', 'sessionId', 'tabId', 'runContinuation', 'bgState', `return (${arrow});`);
+  // state it folds each tool call into, plus the two functions every tool call goes through
+  // (addToolRow / toolFrame — release 9.0.0, track T1). Passed as parameters rather than
+  // stubbed away, so this test keeps exercising the real module and the real door.
+  return new Function('ws', 'sessionId', 'tabId', 'runContinuation', 'bgState', 'addToolRow', 'toolFrame', `return (${arrow});`);
+}
+
+// The door itself, lifted from server.js as source text (it closes over `stmts` and the
+// tool-input module, both handed in). Throws if either function moves — a guard that cannot
+// find its target must fail, not quietly pass.
+function loadDoor() {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const grab = (name) => {
+    const at = src.indexOf(`function ${name}(`);
+    assert.notStrictEqual(at, -1, `function ${name} is gone from server.js — update this test`);
+    const end = src.indexOf('\n}\n', at);
+    assert.notStrictEqual(end, -1, `end of ${name} not found`);
+    return src.slice(at, end + 2);
+  };
+  return new Function('stmts', 'toolInput', `${grab('addToolRow')}\n${grab('toolFrame')}\nreturn { addToolRow, toolFrame };`);
 }
 
 function run(toolName, input) {
   const sent = [], rows = [];
   const ws = { send: s => sent.push(JSON.parse(s)) };
   const stmts = { addMsg: { run: (...a) => rows.push(a) } };
-  loadOnTool()(ws, stmts, 42, null, require('../run-continuation'), require('../run-continuation').newBackgroundState())(toolName, input);
+  const door = loadDoor()(stmts, require('../tool-input'));
+  loadOnTool()(ws, 42, null, require('../run-continuation'), require('../run-continuation').newBackgroundState(), door.addToolRow, door.toolFrame)(toolName, input);
   return { sent, rows };
 }
 

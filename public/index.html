@@ -10474,11 +10474,19 @@ function _renderToolLive(mw, log) {
     if (entry.input) {
       const detail = document.createElement('div');
       detail.className = 'tl-detail';
-      // Try to pretty-print JSON, fallback to raw string
-      try { detail.textContent = JSON.stringify(JSON.parse(entry.input), null, 2); }
-      catch { detail.textContent = entry.input; }
       item.appendChild(detail);
-      row.onclick = () => { item.classList.toggle('expanded'); };
+      // An Edit / Write now carries up to 32 KB of file content (tool-input.js), and a turn can hold
+      // a hundred of them — so the text is built when the row is first opened, not for every row.
+      let built = false;
+      row.onclick = () => {
+        if (!built) {
+          built = true;
+          // Pretty-print JSON; a row stored before 9.0 was cut mid-string and does not parse.
+          try { detail.textContent = JSON.stringify(JSON.parse(entry.input), null, 2); }
+          catch { detail.textContent = entry.input; }
+        }
+        item.classList.toggle('expanded');
+      };
     }
     list.appendChild(item);
   }
