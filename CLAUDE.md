@@ -1147,6 +1147,33 @@ Four reports that all reduce to "the UI moved or stopped listening". Pinned by
   way to answer a blocking permission prompt. `\r`, never `\n`: a PTY needs the Return
   key, and the text and the CR go in ONE frame so a prompt that echoes and submits on
   the same tick cannot split them.
+- **The paste chord does nothing but return `false` (#153).** Returning `false` from
+  `attachCustomKeyEventHandler` stops xterm sending `^V`; it does NOT cancel the browser's
+  default action, so the `paste` event still fires on xterm's textarea and xterm turns it
+  into input — over plain http, in Firefox, without the clipboard permission. The handler
+  used to call `_pasteFromClipboard()` as well. Measured in Chromium against the vendored
+  xterm 5.3.0: `http://<LAN-IP>` pasted once and then toasted "the browser refused
+  clipboard access" over a paste that had worked; `http://localhost` with the permission
+  pasted TWICE. Never add `preventDefault()` there — it cancels the event that carries the
+  text. The context-menu Paste is a click, fires no paste event, and keeps the `readText`
+  path (so it still needs a secure context; the send line is its fallback).
+  `localhost` and `127.0.0.1` ARE secure contexts and hide this whole family — reproduce
+  against the LAN IP.
+- **"Copy last lines" reads xterm's buffer, not a selection (#153).** `termBufferTail()`
+  is the pure half: soft-wrapped rows are joined into one logical line (a long command
+  copies back as one command), trailing whitespace is trimmed only where a line really
+  ends, blank rows under the prompt are dropped, and the cap counts logical lines. It sits
+  in the pure `#131` block, so it may not touch the DOM. The entry is both a context-menu
+  item and a visible button (`#termCopyBtn`) beside the send line — iOS Safari does not
+  reliably fire `contextmenu` on a long press, so a menu-only entry leaves a phone with no
+  way in. A click is a user gesture, which is what lets `copyText()`'s `execCommand`
+  fallback work over http. Not solved, on purpose: touch SELECTION inside xterm.js (the
+  library has none) and `navigator.clipboard.readText()` over http (the browser does not
+  expose it).
+- **`copyText()`'s fallback hands the focus back.** It focuses its own textarea, and a
+  pane that loses focus looks alive and swallows every key. The textarea is `readonly`
+  (no soft keyboard) with an explicit selection range (iOS ignores `select()` alone), and
+  is removed in a `finally`.
 
 ### One session teardown (session expiry leaked worktrees)
 
