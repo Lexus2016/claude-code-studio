@@ -1552,6 +1552,9 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
 .tab-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .tab-dot.spinning { border: 1.5px solid rgba(124,106,239,.25); border-top-color: var(--accent); animation: spin .65s linear infinite; }
 .tab-dot.done { background: var(--green); }
+/* A chat blocked on a human (#nav): the one dot that must not look like "working". */
+.tab-dot.waiting { background: var(--orange); animation: pulse-dot 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .tab-dot.waiting { animation: none; } }
 .proj-busy-dot { display: inline-block; margin-left: 5px; vertical-align: middle; position: relative; top: -1px; }
 .tab-new { padding: 0 13px; display: flex; align-items: center; color: var(--muted); cursor: pointer; font-size: 20px; line-height: 1; transition: color .1s; flex-shrink: 0; background: none; border: none; }
 .tab-new:hover { color: var(--text); }
@@ -3112,7 +3115,7 @@ summary::-webkit-details-marker { display:none; }
 #workspaceJumpSearch { margin:16px; padding:12px; font:inherit; font-size:15px; background:var(--bg); border:1px solid var(--border); border-radius:9px; color:var(--text); }
 .workspace-jump-results { padding:0 10px 12px; overflow-y:auto; min-height:0; }
 .workspace-jump-results button { display:flex; width:100%; padding:12px; margin:2px 0; background:transparent; border:1px solid transparent; border-radius:8px; color:var(--text); text-align:start; font:inherit; font-size:14px; cursor:pointer; }
-.workspace-jump-results button:hover, .workspace-jump-results button:focus-visible { background:var(--abg); border-color:var(--accent2); }
+.workspace-jump-results button:hover, .workspace-jump-results button:focus-visible, .workspace-jump-results button.active { background:var(--abg); border-color:var(--accent2); }
 @media (max-width:800px) { .workspace-location { padding:6px 10px; gap:6px; } .workspace-location button { min-height:36px; } .workspace-location kbd { display:none; } }
 
 
@@ -3946,8 +3949,8 @@ summary::-webkit-details-marker { display:none; }
 <div class="modal-overlay hidden" id="workspaceJumpModal" aria-hidden="true" onclick="if(event.target===this)closeWorkspaceJump()">
   <div class="modal workspace-jump" role="dialog" aria-modal="true" aria-labelledby="workspaceJumpTitle" tabindex="-1">
     <div class="modal-hdr"><h2 id="workspaceJumpTitle" data-i18n="focus.find">Go to…</h2><button class="modal-close" onclick="closeWorkspaceJump()" data-i18n-aria="cfg.close" aria-label="Close">×</button></div>
-    <input type="search" id="workspaceJumpSearch" data-i18n-ph="focus.search" data-i18n-aria="focus.search" placeholder="Find a page, tool or project…" aria-label="Find a page, tool or project" oninput="renderWorkspaceJump(this.value)">
-    <div id="workspaceJumpResults" class="workspace-jump-results"></div>
+    <input type="search" id="workspaceJumpSearch" data-i18n-ph="focus.search" data-i18n-aria="focus.search" placeholder="Find a page, tool, project or chat…" aria-label="Find a page, tool, project or chat" autocomplete="off" aria-controls="workspaceJumpResults" oninput="renderWorkspaceJump(this.value)" onkeydown="workspaceJumpKey(event)">
+    <div id="workspaceJumpResults" class="workspace-jump-results" role="listbox" data-i18n-aria="focus.search" aria-label="Find a page, tool, project or chat"></div>
   </div>
 </div>
 
@@ -5130,7 +5133,7 @@ const TRANSLATIONS = {
     "focus.navigation":"Навігація робочого простору",
     "focus.back":"Назад",
     "focus.find":"Перейти до…",
-    "focus.search":"Знайти сторінку, інструмент або проєкт…",
+    "focus.search":"Знайти сторінку, інструмент, проєкт або чат…","tab.waiting":"Чекає на вашу відповідь",
 
     "focus.workspace":"Ваш робочий простір",
     "focus.tools":"Інструменти й команда",
@@ -5591,7 +5594,7 @@ const TRANSLATIONS = {
     "focus.navigation":"Workspace navigation",
     "focus.back":"Back",
     "focus.find":"Go to…",
-    "focus.search":"Find a page, tool or project…",
+    "focus.search":"Find a page, tool, project or chat…","tab.waiting":"Waiting for your answer",
 
     "focus.workspace":"Your workspace",
     "focus.tools":"Tools & team",
@@ -6052,7 +6055,7 @@ const TRANSLATIONS = {
     "focus.navigation":"Навигация рабочего пространства",
     "focus.back":"Назад",
     "focus.find":"Перейти к…",
-    "focus.search":"Найти страницу, инструмент или проект…",
+    "focus.search":"Найти страницу, инструмент, проект или чат…","tab.waiting":"Ждёт вашего ответа",
 
     "focus.workspace":"Ваше рабочее пространство",
     "focus.tools":"Инструменты и команда",
@@ -6513,7 +6516,7 @@ const TRANSLATIONS = {
     "focus.navigation":"Navigation de l’espace de travail",
     "focus.back":"Retour",
     "focus.find":"Aller à…",
-    "focus.search":"Trouver une page, un outil ou un projet…",
+    "focus.search":"Trouver une page, un outil, un projet ou une discussion…","tab.waiting":"Attend votre réponse",
 
     "focus.workspace":"Votre espace de travail",
     "focus.tools":"Outils et équipe",
@@ -6875,7 +6878,7 @@ const TRANSLATIONS = {
     "focus.navigation":"ניווט בסביבת העבודה",
     "focus.back":"חזרה",
     "focus.find":"מעבר אל…",
-    "focus.search":"חיפוש דף, כלי או פרויקט…",
+    "focus.search":"חיפוש דף, כלי, פרויקט או צ'אט…","tab.waiting":"ממתין לתשובה שלכם",
 
     "focus.workspace":"סביבת העבודה שלך",
     "focus.tools":"כלים וצוות",
@@ -8856,6 +8859,7 @@ function handleWsMsg(d) {
     case 'input_needed': {
       const ts = getTS(tabId);
       ts._inputNeeded = d;
+      renderTabs();   // the dot turns "waiting" (tabDotKind)
       if (isVisible) renderInputNeededCard(d);
       else _bgNotify(tabId, found, 'warning', t('term.needinput.notif'), String(d.prompt || '').split('\n').slice(-2).join(' ').slice(0, 140));
       _paintPaneWanted();
@@ -8870,6 +8874,7 @@ function handleWsMsg(d) {
     case 'input_resolved': {
       const ts = getTS(tabId);
       ts._inputNeeded = null;
+      renderTabs();
       if (isVisible) clearInputNeededCard();
       _paintPaneWanted();
       break;
@@ -8883,6 +8888,7 @@ function handleWsMsg(d) {
         const ts = getTS(tabId);
         if (!ts._pendingAskUser) ts._pendingAskUser = [];
         ts._pendingAskUser.push(d);
+        renderTabs();
         const _q = (Array.isArray(d.questions) && d.questions[0]?.question) || d.question || '';
         _bgNotify(tabId, found, 'warning', t('notif.bg_ask'), _q);
       }
@@ -11386,6 +11392,18 @@ Continue from here:`;
 }
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────
+// What a tab's dot says. "waiting" outranks the rest: a chat blocked on a human IS also
+// generating (its turn is open), so a spinner would hide the one fact that needs the user.
+// The state is the one the banner and the background-notification already use:
+// `_inputNeeded` (an engine prompt) and `_pendingAskUser` (a question queued for a tab that
+// was in the background). Pure — a test runs it.
+function tabDotKind(tab, ts) {
+  if (ts && (ts._inputNeeded || (Array.isArray(ts._pendingAskUser) && ts._pendingAskUser.length))) return 'waiting';
+  if (tab && tab.generating) return 'spinning';
+  if (tab && tab.done) return 'done';
+  return '';
+}
+
 function renderTabs() {
   if (typeof updateWorkspaceLocation === 'function') updateWorkspaceLocation();
   const bar = $i('tabsBar'); if (!bar) return;
@@ -11429,8 +11447,10 @@ function renderTabs() {
       saveUIState();
     });
     let dot = '';
-    if (tab.generating) dot = '<div class="tab-dot spinning"></div>';
-    else if (tab.done) dot = '<div class="tab-dot done"></div>';
+    const dotKind = tabDotKind(tab, tabState[tab.id]);
+    if (dotKind === 'waiting') dot = `<div class="tab-dot waiting" role="img" title="${escH(t('tab.waiting'))}" aria-label="${escH(t('tab.waiting'))}"></div>`;
+    else if (dotKind === 'spinning') dot = '<div class="tab-dot spinning"></div>';
+    else if (dotKind === 'done') dot = '<div class="tab-dot done"></div>';
     const titleTip = escH(tab.title || t('tab.new'));
     el.innerHTML = `${dot}<span class="tab-title" data-tip="${titleTip}" ondblclick="event.stopPropagation();startRenameTab(event,'${escH(tab.id)}')">${escH(tab.title || t('tab.new'))}</span><button class="tab-close" onclick="event.stopPropagation();closeTab('${escH(tab.id)}')">✕</button>`;
     bar.appendChild(el);
@@ -12914,7 +12934,7 @@ async function send() {
   clearReply();
   // A new turn makes any pending "waiting for your answer" banner stale (GitHub #20):
   // whatever the previous turn was blocked on is no longer what this tab is doing.
-  { const _ts = getTS(activeTabId); if (_ts._inputNeeded) { _ts._inputNeeded = null; clearInputNeededCard(); _paintPaneWanted(); } }
+  { const _ts = getTS(activeTabId); if (_ts._inputNeeded) { _ts._inputNeeded = null; clearInputNeededCard(); _paintPaneWanted(); renderTabs(); } }
 
   // Auto-skill: server-side LLM classification (no client-side keyword matching)
   const useAutoSkill = autoSkillsMode && txt && txt.trim().length > 3;
@@ -14157,6 +14177,7 @@ async function loadSess(id) {
         }
       }
       _askTs._pendingAskUser = [];
+      renderTabs();
     }
     // Also render pending ask_tool cards
     if (_askTs?._pendingAskTool?.length) {
@@ -19159,12 +19180,83 @@ function initWorkspaceNavigation() {
   });
   updateWorkspaceLocation();
 }
+// "Go to…" also finds this project's chats and is driven from the keyboard.
+let _wjChats = [];     // this project's chats, fetched each time the dialog opens
+let _wjToken = 0;      // which opening a fetched list belongs to
+let _wjActive = 0;     // index of the highlighted result
+const WORKSPACE_JUMP_CHATS_IDLE = 8;    // chats listed before anything is typed, under the pages
+const WORKSPACE_JUMP_CHATS_MAX = 40;    // chats listed for a query
+
+// Pure. Pages, tools and projects first, then chats. An entry matches on `match` when it has
+// one (a chat matches on its TITLE — its label carries the "Chats /" prefix, and a query like
+// "chat" must not list every chat), else on `label`. Before anything is typed only the newest
+// few chats appear, so the page list stays on screen.
+function workspaceJumpMatches(items, chatItems, query) {
+  const q = String(query || '').trim().toLocaleLowerCase();
+  const hay = x => String(x.match != null ? x.match : x.label).toLocaleLowerCase();
+  const pages = items.filter(x => hay(x).includes(q));
+  const chats = chatItems.filter(x => !q || hay(x).includes(q));
+  return pages.concat(chats.slice(0, q ? WORKSPACE_JUMP_CHATS_MAX : WORKSPACE_JUMP_CHATS_IDLE));
+}
+
+// Pure. The next highlighted index for a key; arrows wrap, anything else keeps it in range.
+function workspaceJumpStep(idx, key, count) {
+  if (!(count > 0)) return -1;
+  const i = Number.isInteger(idx) ? idx : 0;
+  if (key === 'ArrowDown') return i + 1 >= count ? 0 : i + 1;
+  if (key === 'ArrowUp') return i <= 0 ? count - 1 : i - 1;
+  return Math.min(Math.max(i, 0), count - 1);
+}
+
 function openWorkspaceJump() {
+  const token = ++_wjToken;
+  _wjChats = [];
   $i('workspaceJumpSearch').value = '';
   renderWorkspaceJump('');
   openModalOverlay('workspaceJumpModal', { labelId: 'workspaceJumpTitle', initialFocus: '#workspaceJumpSearch', onEscape: closeWorkspaceJump });
+  loadWorkspaceJumpChats(token);
 }
-function closeWorkspaceJump() { closeModalOverlay('workspaceJumpModal'); }
+function closeWorkspaceJump() { _wjToken++; closeModalOverlay('workspaceJumpModal'); }
+
+// The same endpoint the sidebar list reads. An answer that lands after the dialog was closed or
+// reopened is for an older dialog and is dropped, like every other stale reply in this file.
+async function loadWorkspaceJumpChats(token) {
+  if (!curWorkdir) return;
+  try {
+    const r = await fetch(`/api/sessions?workdir=${encodeURIComponent(curWorkdir)}`);
+    if (!r.ok) return;
+    const ss = await r.json();
+    if (token !== _wjToken || !Array.isArray(ss)) return;
+    if ($i('workspaceJumpModal')?.classList.contains('hidden')) return;
+    _wjChats = ss.filter(s => s && s.id != null).map(s => ({ id: s.id, title: String(s.title || t('tab.new')) }));
+    // The dialog is already on screen and may have been typed into or arrowed through: keep both.
+    renderWorkspaceJump($i('workspaceJumpSearch')?.value || '', { keepActive: true });
+  } catch {}
+}
+
+function paintWorkspaceJumpActive(scroll) {
+  const list = $i('workspaceJumpResults'); if (!list) return;
+  const btns = list.querySelectorAll('button');
+  _wjActive = btns.length ? Math.min(Math.max(_wjActive, 0), btns.length - 1) : -1;
+  btns.forEach((b, i) => { const on = i === _wjActive; b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  const input = $i('workspaceJumpSearch');
+  if (input) { if (_wjActive >= 0) input.setAttribute('aria-activedescendant', btns[_wjActive].id); else input.removeAttribute('aria-activedescendant'); }
+  if (scroll && _wjActive >= 0) btns[_wjActive].scrollIntoView({ block: 'nearest' });
+}
+
+function workspaceJumpKey(e) {
+  // An IME's Enter confirms the composition; it is not a choice.
+  if (e.isComposing) return;
+  const btns = $i('workspaceJumpResults')?.querySelectorAll('button') || [];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    _wjActive = workspaceJumpStep(_wjActive, e.key, btns.length);
+    paintWorkspaceJumpActive(true);
+  } else if (e.key === 'Enter' && btns.length) {
+    e.preventDefault();
+    (btns[_wjActive] || btns[0]).click();
+  }
+}
 function revealWorkspaceSection(id) {
   if ($i('leftPanel').classList.contains('collapsed')) toggle('leftPanel');
   $i('workspaceTools').open = true;
@@ -19173,7 +19265,7 @@ function revealWorkspaceSection(id) {
   body?.previousElementSibling?.focus();
   body?.parentElement.scrollIntoView({ block: 'nearest' });
 }
-function renderWorkspaceJump(query) {
+function renderWorkspaceJump(query, opts) {
   const items = [
     { label: t('nav.chat'), run: () => inEl.focus() },
     { label: t('nav.kanban'), url: '/kanban' }, { label: t('nav.schedule'), url: '/schedule' }, { label: t('nav.dashboard'), url: '/dashboard' },
@@ -19183,10 +19275,13 @@ function renderWorkspaceJump(query) {
     ...[['bots', 'sec.bots'], ['agents', 'sec.agents'], ['mcp', 'sec.mcp'], ['skills', 'sec.skills'], ['cmds', 'sec.cmds'], ['sshHosts', 'sec.sshHosts'], ['tunnel', 'sec.tunnel'], ['tg', 'sec.telegram']].map(([id, key]) => ({ label: t(key), run: () => revealWorkspaceSection(id) })),
     ...projects.map(p => ({ label: t('sec.projects') + ' / ' + p.name, run: () => switchProject(p.id) })),
   ];
+  const chatItems = _wjChats.map(c => ({ label: t('sec.chats') + ' / ' + c.title, match: c.title, run: () => openTab(c.id, c.title) }));
   const list = $i('workspaceJumpResults'); list.replaceChildren();
-  const q = query.trim().toLocaleLowerCase();
-  for (const item of items.filter(x => x.label.toLocaleLowerCase().includes(q))) {
+  workspaceJumpMatches(items, chatItems, query).forEach((item, i) => {
     const button = document.createElement('button'); button.type = 'button'; button.textContent = item.label;
+    button.id = 'wj-opt-' + i; button.setAttribute('role', 'option');
+    // The pointer moves the highlight too, so the mouse and the arrows never light two rows.
+    button.onmousemove = () => { if (_wjActive !== i) { _wjActive = i; paintWorkspaceJumpActive(false); } };
     button.onclick = () => {
       // Synchronous persistent focus target: a subsequently opened dialog can return here.
       closeModalOverlay('workspaceJumpModal', { restoreFocus: false });
@@ -19194,7 +19289,9 @@ function renderWorkspaceJump(query) {
       if (item.url) { saveUIState(); location.href = item.url; } else item.run();
     };
     list.appendChild(button);
-  }
+  });
+  _wjActive = opts && opts.keepActive ? _wjActive : 0;
+  paintWorkspaceJumpActive(false);
   if (!list.children.length) { const empty = document.createElement('p'); empty.className = 'workspace-help'; empty.textContent = t('search.empty'); list.appendChild(empty); }
 }
 
