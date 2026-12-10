@@ -34,6 +34,9 @@ files:
   - "**/*"
   - "!.planning/**"
   - "!docs/**"
+  # The test suite is 2 MB of the app and nothing at runtime reads it (test/asar-helpers.test.js
+  # pins that no shipped file requires it). scripts/ stays: api-token.js is named in user-facing text.
+  - "!test/**"
   - "!data/**"
   - "!workspace/**"
   - "!.git/**"

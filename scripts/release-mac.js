@@ -12,7 +12,8 @@
  *
  * What it does, in this order:
  *   1. Preflight: HEAD is the tag v<package.json version>, the tree is clean, the
- *      notarytool profile works, the GitHub Release exists (release.yml creates it).
+ *      notarytool profile works, the GitHub Release exists (release.yml creates it once its
+ *      tests have passed; this waits up to 15 minutes for it).
  *   2. electron-builder --mac --publish never — signs and notarizes.
  *   3. Verify: codesign, spctl "Notarized Developer ID" on the app AND on the app
  *      inside the dmg, stapler, the bundle version, latest-mac.yml.
@@ -77,6 +78,25 @@ function remoteTagCommit(lsRemote, tag) {
   const peeled = rows.find((r) => r[1] === `refs/tags/${tag}^{}`);
   const plain = rows.find((r) => r[1] === `refs/tags/${tag}`);
   return (peeled || plain || [null])[0] || null;
+}
+
+// release.yml creates the GitHub Release only after its `verify` job (the whole test suite) has
+// passed, which took 5–6 minutes for 9.0.0 — and the old wait here gave up after 3. Polls `check()`
+// until it says ok, sleeping `intervalMs` between tries; the clock is injected so the rule is
+// testable. `check()` answers { ok, value } or { ok:false, fatal } — a failure that is NOT "the
+// release does not exist yet" (gh not logged in, no network) ends the wait at once instead of
+// being waited out for a quarter of an hour.
+function waitForRelease(check, sleep, { maxWaitMs = 15 * 60 * 1000, intervalMs = 10 * 1000, onWait } = {}) {
+  let waited = 0;
+  for (;;) {
+    const r = check();
+    if (r.ok) return { ok: true, waitedMs: waited, value: r.value };
+    if (r.fatal) return { ok: false, fatal: true, waitedMs: waited, last: r };
+    if (waited >= maxWaitMs) return { ok: false, fatal: false, waitedMs: waited, last: r };
+    if (waited === 0 && onWait) onWait();
+    sleep(intervalMs);
+    waited += intervalMs;
+  }
 }
 
 function tagProblem({ version, headTags, dirty, headCommit, remoteTagCommit: remote }) {
@@ -144,18 +164,23 @@ function preflight(version) {
   if (hist.code !== 0) die(`notarytool profile "${profile}" does not work:\n${hist.out.trim()}`);
   console.log(`  ✓ notarytool profile "${profile}"`);
 
-  // release.yml creates the release a minute or so after the tag lands.
-  let view;
-  for (let i = 0; ; i++) {
-    view = shAll('gh', ['release', 'view', tag, '--repo', REPO, '--json', 'isDraft']);
-    if (view.code === 0) break;
-    if (i >= 36) die(`GitHub Release ${tag} does not exist — did release.yml run for the tag?`);
-    if (i === 0) console.log(`  … waiting for GitHub Release ${tag}`);
-    spawnSync('sleep', ['5']);
+  // release.yml creates the release when its test job has passed — minutes after the tag lands.
+  const waited = waitForRelease(
+    () => {
+      const v = shAll('gh', ['release', 'view', tag, '--repo', REPO, '--json', 'isDraft']);
+      if (v.code === 0) return { ok: true, value: v.out };
+      return { ok: false, fatal: !/not found/i.test(v.out), out: v.out };
+    },
+    (ms) => spawnSync('sleep', [String(ms / 1000)]),
+    { onWait: () => console.log(`  … waiting for GitHub Release ${tag} (the Release workflow runs the tests first; up to 15 minutes)`) },
+  );
+  if (!waited.ok) {
+    if (waited.fatal) die(`gh could not read the release:\n${waited.last.out.trim()}`);
+    die(`GitHub Release ${tag} still does not exist after ${Math.round(waited.waitedMs / 60000)} minutes — check the Release workflow run for the tag, then run this again`);
   }
   // A draft's download URLs are not public: every updater would 404.
-  if (JSON.parse(view.out).isDraft) die(`GitHub Release ${tag} is a draft — publish it first`);
-  console.log(`  ✓ GitHub Release ${tag}`);
+  if (JSON.parse(waited.value).isDraft) die(`GitHub Release ${tag} is a draft — publish it first`);
+  console.log(`  ✓ GitHub Release ${tag}${waited.waitedMs ? ` (after ${Math.round(waited.waitedMs / 1000)} s)` : ''}`);
 }
 
 function build() {
@@ -246,6 +271,6 @@ async function main() {
   console.log(`\n✅ macOS ${tag} is on https://github.com/${REPO}/releases/tag/${tag}\n`);
 }
 
-module.exports = { macArtifacts, latestMacProblem, isNotarized, remoteTagCommit, tagProblem, keychainProfile, verifyNotarized };
+module.exports = { macArtifacts, latestMacProblem, isNotarized, remoteTagCommit, tagProblem, keychainProfile, verifyNotarized, waitForRelease };
 
 if (require.main === module) main().catch((e) => die(e.stack || e.message));

@@ -30,16 +30,28 @@ jobs:
 
       - name: Generate changelog
         id: changelog
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          PREV_TAG=$(git tag --sort=-version:refname | grep -v "${{ steps.version.outputs.VERSION }}" | head -1)
-          if [ -n "$PREV_TAG" ]; then
-            LOG=$(git log ${PREV_TAG}..HEAD --pretty=format:"- %s" --no-merges)
-          else
-            LOG=$(git log --pretty=format:"- %s" --no-merges | head -20)
+          # The CHANGELOG.md section of this version IS the release notes: it carries the upgrade and
+          # privacy notes a list of commit subjects cannot (for 9.0.0 the page had to be rewritten by
+          # hand). No section -> the commit subjects since the previous tag, as before.
+          LOG=$(node scripts/changelog-section.js "${VERSION#v}")
+          if [ -z "$LOG" ]; then
+            PREV_TAG=$(git tag --sort=-version:refname | grep -vx "$VERSION" | head -1)
+            if [ -n "$PREV_TAG" ]; then
+              LOG=$(git log ${PREV_TAG}..HEAD --pretty=format:"- %s" --no-merges)
+            else
+              LOG=$(git log --pretty=format:"- %s" --no-merges | head -20)
+            fi
           fi
-          echo "CHANGELOG<<EOF" >> $GITHUB_OUTPUT
-          echo "$LOG" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          # A delimiter the text cannot contain: a changelog may well hold a line that says EOF.
+          DELIM="CCS_NOTES_$(date +%s%N)"
+          {
+            echo "CHANGELOG<<$DELIM"
+            echo "$LOG"
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         uses: actions/github-script@v7
