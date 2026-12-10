@@ -1,5 +1,29 @@
 # Changelog
 
+## 9.0.1
+
+### The studio's own helper calls stop showing up as "Integrations", and a release is refused before it goes wrong
+
+A patch for two things found by running real turns and by shipping 9.0.0. Nothing to do when upgrading: no
+schema change, no setting, no stored row is touched.
+
+- **The helper tools the studio gives the agent are hidden again.** The question tool, the notification
+  tool, the UI-state tool and the clarification check were meant to be stored but never drawn: the question
+  card, the mode chip and the queue already say what they do. In 9.0.0 they were drawn anyway, as
+  `Integrations: 1` inside most groups of a turn and sometimes as a group of their own. The cause was a name:
+  the CLI calls an MCP tool `mcp__<server>__<tool>` and the studio's servers are `_ccs_*`, so the name that
+  really arrives is `mcp___ccs_set_ui_state__set_ui_state`, while every check looked for `set_ui_state`. There is
+  now one list, asked by every path and by the Subscription engine, and a third party's tool that merely ends in
+  the same word is not hidden. Chats from before 9.0 look exactly as before (checked on a sanitised copy of a
+  real database); a chat written while you ran 9.0.0 stops showing those calls when it is reloaded. Checked
+  on a real API turn and a real Subscription turn, not only on the test doubles that missed it.
+- **Releasing refuses before it changes anything.** `npm run release` stops on the wrong branch, a checkout that
+  is behind or ahead of `origin/main`, a missing CHANGELOG section or README banner, or a tag that already
+  exists, and lists every problem at once. The GitHub Release page is now built from the CHANGELOG section instead
+  of an auto-generated list of commit titles, and `npm run release:mac` waits up to 15 minutes for the Release that
+  CI creates after its tests (it gave up after about three, which is shorter than the tests take).
+- **The desktop app no longer carries the test suite** (about 2 MB that nothing reads at runtime).
+
 ## 9.0.0
 
 ### The chat shows the whole turn: the words, the calls between them, what they changed and what failed
