@@ -42,9 +42,12 @@ const B = 'Found it. Now the fix.';
 const C = 'All done.';
 
 // One fake, two ways of speaking. SCENARIO is the prompt's first word ("plain" / "flat"), so the
-// two turns do not share state. "flat" adds the streaming events the parser also understands
-// (message_start / content_block_start / content_block_delta) ahead of the full assistant message,
-// so the text of each block is counted by the delta path and skipped in the message.
+// two turns do not share state. "plain" is complete messages only. "flat" speaks the way the REAL CLI does
+// with --include-partial-messages (captured on 2.1.341, test/fixtures/claude-stream/): every partial event wrapped
+// in {"type":"stream_event","event":{…}} with the message id, text arriving in pieces, and the complete
+// `assistant` record sent ONE BLOCK PER RECORD after that block's deltas. The first version of this fake sent
+// unwrapped top-level deltas — a shape no CLI emits — which is why the streaming branch of the parser could be
+// dead in every release and every test still pass.
 const binDir = path.join(HOME_DIR, '.local', 'bin');
 fs.mkdirSync(binDir, { recursive: true });
 fs.writeFileSync(path.join(binDir, 'claude'), `#!${process.execPath}
@@ -53,14 +56,28 @@ const flat = process.argv.join(' ').includes('flat');
 const out = o => process.stdout.write(JSON.stringify(o) + '\\n');
 const text = (t, i) => ({ type: 'text', text: t });
 const use = (id, name, input) => ({ type: 'tool_use', id, name, input });
-const stream = (blocks) => { // flat delta events for the TEXT blocks of one assistant message
-  out({ type: 'message_start' });
-  blocks.forEach((b, i) => { if (b.type !== 'text') return;
-    out({ type: 'content_block_start', index: i, content_block: { type: 'text', text: '' } });
-    out({ type: 'content_block_delta', index: i, delta: { type: 'text_delta', text: b.text } });
+let mid = 0;
+const say = blocks => {
+  if (!flat) { out({ type: 'assistant', message: { content: blocks } }); return; }
+  const id = 'msg_fake' + (++mid);
+  const w = e => out({ type: 'stream_event', event: e, parent_tool_use_id: null, api_message_id: id, session_id: 'ccs-textat-fake-flat' });
+  w({ type: 'message_start', message: { id, type: 'message', role: 'assistant', content: [] } });
+  blocks.forEach((b, i) => {
+    if (b.type === 'text') {
+      const half = Math.ceil(b.text.length / 2);
+      w({ type: 'content_block_start', index: i, content_block: { type: 'text', text: '' } });
+      w({ type: 'content_block_delta', index: i, delta: { type: 'text_delta', text: b.text.slice(0, half) } });
+      w({ type: 'content_block_delta', index: i, delta: { type: 'text_delta', text: b.text.slice(half) } });
+    } else {
+      w({ type: 'content_block_start', index: i, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } });
+      w({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } });
+    }
+    out({ type: 'assistant', message: { id, content: [b] } });         // one block per record, after its deltas
+    w({ type: 'content_block_stop', index: i });
   });
+  w({ type: 'message_delta', delta: { stop_reason: 'end_turn' } });
+  w({ type: 'message_stop' });
 };
-const say = blocks => { if (flat) stream(blocks); out({ type: 'assistant', message: { content: blocks } }); };
 out({ type: 'system', subtype: 'init', session_id: 'ccs-textat-fake-' + (flat ? 'flat' : 'plain') });
 say([text(${JSON.stringify(A)}), use('t1', 'Write', { file_path: '/a.js', content: 'x' })]);
 say([text(${JSON.stringify(B)}), use('t2', 'Edit', { file_path: '/a.js', old_string: 'x', new_string: 'y' }), use('t3', 'Bash', { command: 'node a.js' })]);
@@ -133,16 +150,17 @@ async function runTurn(word) {
   startServer();
   if (!await waitFor(async () => { try { return (await fetch(BASE + '/api/health')).ok; } catch { return false; } }, 20000)) die('server never came up');
 
-  // The separator between two assistant messages' text is the PARSER's business, and it differs by
-  // path: complete messages get "\n\n" (claude-cli.js, the `_hasEmittedText` branch), while a
-  // streamed turn gets none, because `message_start` resets that flag at every turn. That is older
-  // than this change and not what is under test; what is under test is that the offset lands on the
-  // boundary WHATEVER the parser put there. So the expectation is built per path, not hard-coded.
+  // The separator between two assistant messages' text is the parser's ("\n\n", stream-events.js), and it is the
+  // SAME on both paths: a streamed turn used to get none because `message_start` reset the "text emitted" flag, which
+  // glued one message to the next ("…the file.Found it"). So both turns must store the same text and the same offsets
+  // — that is what proves streaming did not move a call's place in the text.
+  const textFrames = {};
   for (const word of ['plain', 'flat']) {
-    const SEP = word === 'flat' ? '' : '\n\n';
+    const SEP = '\n\n';
     const FULL = `${A}${SEP}${B}${SEP}${C}`;
     console.log(`\n— the API path, ${word === 'flat' ? 'with streaming delta events' : 'complete messages only'} —`);
     const t = await runTurn(word);
+    textFrames[word] = t.frames.filter(d => d.type === 'text').length;
     const tools = t.rows.filter(r => r.type === 'tool');
     const text = t.rows.find(r => r.role === 'assistant' && r.type === 'text' && r.content);
     check('three calls were stored, in order', tools.map(r => r.tool_name), ['Write', 'Edit', 'Bash']);
@@ -161,6 +179,8 @@ async function runTurn(word) {
     const lt = (sess.json.messages || []).find(m => m.role === 'assistant' && m.type === 'text');
     check('…and a text row carries NULL', lt && lt.text_at, null);
   }
+  check('streaming really streamed: the page got more text frames than the three complete messages',
+    [textFrames.plain, textFrames.flat > textFrames.plain], [5, true]);
 
   console.log('\n— the import: a file the user picks —');
   {

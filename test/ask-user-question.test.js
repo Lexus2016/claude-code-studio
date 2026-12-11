@@ -24,13 +24,14 @@ function check(label, fn) {
 }
 
 // ─── Extract runCliSingle's onTool handler as a callable ────────────────────
-// server.js has six `.onTool(` sites; the CLI one is identified by the thinking
-// diagnostic immediately above it. If the shape ever changes this throws loudly —
+// server.js has six `.onTool(` sites; the CLI one is identified by the `.onThinking(` handler immediately
+// above it (the first of the two that carry the abort guard: the SSH runner's comes later; the other chunk
+// consumers have none, so this line cannot match an earlier one). If the shape ever changes this throws loudly —
 // a guard that cannot find its target must fail, not quietly pass.
 function loadOnTool() {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const anchor = src.indexOf('[THINKING-DIAG-CLI]');
-  assert.notStrictEqual(anchor, -1, 'anchor [THINKING-DIAG-CLI] gone — update this test');
+  const anchor = src.indexOf('.onThinking(t => { if (abortController?.signal?.aborted) return; fullThinking += t;');
+  assert.notStrictEqual(anchor, -1, 'anchor .onThinking(t => { if (abortController…aborted) return; fullThinking += t; gone — update this test');
   const at = src.indexOf('.onTool(', anchor);
   assert.notStrictEqual(at, -1, 'no .onTool( after the anchor');
   const open = at + '.onTool'.length;
