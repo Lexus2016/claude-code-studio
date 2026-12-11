@@ -3,7 +3,7 @@
  *
  * `npm run release` pushes a commit and a tag. The tag starts the Windows/Linux build and
  * the GitHub Release, and the desktop updater then offers it to every installed copy, so
- * none of it can be taken back quietly. Until 9.0.1 the script checked one thing — a clean
+ * none of it can be taken back quietly. Until 9.1.0 the script checked one thing — a clean
  * tree — and `git push origin main` pushed LOCAL main whatever branch was checked out, so a
  * release started on a feature branch tagged a commit that was never on main.
  *
