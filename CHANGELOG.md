@@ -30,12 +30,10 @@ Known limits: a remote (SSH) run is covered by the shared reader and a replay th
 remote CLI, and a CLI older than 2.1.341 was not tried (a stream that does not arrive in the new envelope is still
 read the way it was).
 
-## 9.0.1
+### Also in this release: the studio's own helper calls stop showing up as "Integrations", and a release is refused before it goes wrong
 
-### The studio's own helper calls stop showing up as "Integrations", and a release is refused before it goes wrong
-
-A patch for two things found by running real turns and by shipping 9.0.0. Nothing to do when upgrading: no
-schema change, no setting, no stored row is touched.
+Two things found by running real turns and by shipping 9.0.0. They were prepared as a 9.0.1 patch and ship here
+instead, so installed copies are asked to update once.
 
 - **The helper tools the studio gives the agent are hidden again.** The question tool, the notification
   tool, the UI-state tool and the clarification check were meant to be stored but never drawn: the question

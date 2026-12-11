@@ -1437,7 +1437,7 @@ Developer ID signed, notarized, **arm64 only**. Pinned by `test/mac-signing.test
   permission denial (`EACCES`) belongs to Squirrel. And `electron-updater`
   emits `error` for a failed CHECK too (`latest-mac.yml` lands ~8 min after the
   release), so only an error while `upd.inFlight` may show "Update failed".
-- **`npm run release` refuses before it changes anything (`scripts/release-guards.js`, 9.0.1).** Until then the
+- **`npm run release` refuses before it changes anything (`scripts/release-guards.js`, 9.1.0).** Until then the
   only check was a clean tree, and `git push origin main` pushed LOCAL main whatever branch was checked out — a
   release started on a feature branch tagged a commit that was never on main. The rules are pure functions of facts
   the script reads from git (`test/release-guards.test.js` runs them one at a time, then runs the REAL script against
