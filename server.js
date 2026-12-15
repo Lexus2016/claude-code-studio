@@ -88,6 +88,7 @@ const cfgResolve = require('./config-resolve');
 const { pickRunnable, buildDepContext, computeWaves, sanitizePlan } = require('./agent-dag');
 const openDatabase = require('./db-adapter');
 const installRevisionTracking = require('./db-revisions');
+const messageSearch = require('./message-search');
 const cookieParser = require('cookie-parser');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -1051,6 +1052,17 @@ function wrapStmt(stmt, label) {
 // Install after schema migrations and before preparing any polling statements.
 const dataRevisions = installRevisionTracking(db);
 
+// Full-text search over message bodies (#190). The mirror is created and filled once,
+// on the first boot after the upgrade; afterwards triggers keep it in step. A SQLite
+// built without FTS5 reports ready:false and the endpoint answers "nothing" instead of
+// the studio refusing to start, so the result is logged, never thrown.
+const msgSearch = messageSearch.install(db);
+if (msgSearch.ready) {
+  log.info('message search ready', { batches: msgSearch.backfilled || 0, ms: msgSearch.ms || 0 });
+} else {
+  log.warn('message search unavailable', { reason: msgSearch.reason });
+}
+
 const stmts = {
   createSession: db.prepare(`INSERT INTO sessions (id,title,active_mcp,active_skills,mode,agent_mode,model,workdir) VALUES (?,?,?,?,?,?,?,?)`),
   // Terminal sessions get their own INSERT: createSession is called from eight
@@ -1202,8 +1214,8 @@ const stmts = {
     ORDER BY scheduled_at ASC
     LIMIT 200
   `),
-  // Cross-project search over task text + chat TITLES. Message bodies are
-  // deliberately out (see the /api/global/search comment). The two halves are
+  // Cross-project search over task text + chat TITLES. Message bodies live in the
+  // FTS5 mirror instead (message-search.js, /api/search/messages). The two halves are
   // UNIONed inside SQLite so the ORDER BY / LIMIT applies to the merged set —
   // merging two separately-limited lists in JS would drop the older half.
   globalSearch: db.prepare(`
@@ -7753,12 +7765,11 @@ app.get('/api/global/overview', (req, res) => {
 
 // GET /api/global/search?q=&project=&limit= - one UNION over tasks + chat titles.
 //
-// Message BODIES are deliberately not searched. A LIKE over `messages` is a full
-// scan of the largest table in the database with no index that can help, and a query
-// matching nothing scans all of it; making that fast means an FTS5 mirror of every
-// message, which is a whole feature with its own rebuild and sync story. Task text
-// and chat titles are a few thousand short rows - bounded, and enough to answer
-// "where was I working on X".
+// Message BODIES are not searched HERE. A LIKE over `messages` is a full scan of the
+// largest table in the database with no index that can help; that is answered instead
+// by the FTS5 mirror in message-search.js and GET /api/search/messages (#190), which
+// the global search panel calls alongside this one. Task text and chat titles are a
+// few thousand short rows - bounded, and enough to answer "where was I working on X".
 app.get('/api/global/search', (req, res) => {
   try {
     const q = String(req.query.q || '').trim();
@@ -7792,6 +7803,55 @@ app.get('/api/global/search', (req, res) => {
   } catch (e) {
     log.error('/api/global/search failed', { err: e.message });
     res.status(500).json({ error: 'global_search_failed' });
+  }
+});
+
+// GET /api/search/messages?q=&project=&limit= — full-text search over message BODIES
+// (#190), the half /api/global/search deliberately leaves out. Backed by the FTS5
+// mirror built in message-search.js.
+//
+// The user's text is never handed to FTS5 as written (see matchQuery there): every
+// term is quoted as a phrase, so a query full of operators searches for those
+// characters instead of becoming syntax. A genuine FTS5 refusal is answered as
+// "nothing found" with badQuery:true rather than as a server error — a search box must
+// not turn a typo into a red failure.
+app.get('/api/search/messages', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  try {
+    const idx = globalProjectIndex();
+    const filter = resolveProjectFilter(req, idx);
+    if (!filter.ok) return res.status(400).json({ error: 'unknown_project' });
+    if (!msgSearch.ready) return res.json({ q, results: [], truncated: false, enabled: false });
+    if (q.length < 2) return res.json({ q, results: [], truncated: false, enabled: true });
+
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    let rows;
+    try {
+      rows = messageSearch.search(db, { q, workdir: filter.workdir, limit: limit + 1 });
+    } catch (e) {
+      log.warn('/api/search/messages refused the query', { err: e.message });
+      return res.json({ q, results: [], truncated: false, enabled: true, badQuery: true });
+    }
+    // One row more than asked for: if it comes back, the list was cut off.
+    const truncated = rows.length > limit;
+    res.json({
+      q,
+      truncated,
+      enabled: true,
+      results: rows.slice(0, limit).map(r => ({
+        kind: 'message',
+        message_id: r.message_id,
+        session_id: r.session_id,
+        role: r.role,
+        created_at: r.created_at,
+        title: r.title || '',
+        snippet: r.snippet || '',
+        ...idx.resolve(r.workdir),
+      })),
+    });
+  } catch (e) {
+    log.error('/api/search/messages failed', { err: e.message });
+    res.status(500).json({ error: 'message_search_failed' });
   }
 });
 // A task's bot decides whose system prompt and model it runs under: processQueue looks
