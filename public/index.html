@@ -3000,6 +3000,11 @@ button.nav-sw-btn { border: 0; background: transparent; cursor: pointer; font-fa
 .gw-meta { flex-shrink: 0; font-size: 10.5px; color: var(--muted); }
 .gw-meta.gw-late { color: var(--err, #e5534b); font-weight: 600; }
 .gw-kind { flex-shrink: 0; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+/* #190: a message hit wraps onto a second line - the snippet is the point of the row. */
+.gw-row-msg { flex-wrap: wrap; align-items: baseline; }
+.gw-snip { flex-basis: 100%; font-size: 11.5px; color: var(--muted); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.gw-snip mark { background: rgba(124,106,239,.22); color: var(--text); border-radius: 3px; padding: 0 1px; }
 .gw-empty { padding: 10px 12px; font-size: 12px; color: var(--muted); }
 .gw-counts { flex-shrink: 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .gw-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -5569,7 +5574,7 @@ const TRANSLATIONS = {
     'cli.import.doing':'Імпортую…','cli.import.doing_n':'Імпортую {n} сесій…',
     'cli.import.result':'Імпортовано: {n}','cli.import.skipped':' пропущено: {n}','cli.import.errors':' помилок: {n}',
     // #25 global workspace
-    'gw.nav':'Глобально','gw.tip':'Усе по всіх проєктах','gw.title':'Глобальний простір','gw.refresh':'Оновити','gw.err':'Не вдалося завантажити глобальний огляд','gw.search.ph':'Пошук завдань і чатів у всіх проєктах…','gw.search.hint':'Введіть щонайменше два символи','gw.search.none':'Нічого не знайдено','gw.search.more':'показано перші {n}','gw.tasks':'Завдання у всіх проєктах','gw.st.backlog':'Беклог','gw.st.todo':'До виконання','gw.st.in_progress':'У роботі','gw.st.done':'Готово','gw.due':'Заплановане','gw.overdue':'Прострочені','gw.today':'Сьогодні','gw.upcoming':'Найближчі','gw.chats':'Чати у всіх проєктах','gw.projects':'За проєктами','gw.unassigned':'Без проєкту','gw.open.kanban':'Kanban, усі проєкти','gw.open.schedule':'Розклад, усі проєкти','gw.kind.task':'Завдання','gw.kind.chat':'Чат',
+    'gw.nav':'Глобально','gw.tip':'Усе по всіх проєктах','gw.title':'Глобальний простір','gw.refresh':'Оновити','gw.err':'Не вдалося завантажити глобальний огляд','gw.search.ph':'Пошук завдань і чатів у всіх проєктах…','gw.search.hint':'Введіть щонайменше два символи','gw.search.none':'Нічого не знайдено','gw.search.more':'показано перші {n}','gw.tasks':'Завдання у всіх проєктах','gw.st.backlog':'Беклог','gw.st.todo':'До виконання','gw.st.in_progress':'У роботі','gw.st.done':'Готово','gw.due':'Заплановане','gw.overdue':'Прострочені','gw.today':'Сьогодні','gw.upcoming':'Найближчі','gw.chats':'Чати у всіх проєктах','gw.projects':'За проєктами','gw.unassigned':'Без проєкту','gw.open.kanban':'Kanban, усі проєкти','gw.open.schedule':'Розклад, усі проєкти','gw.kind.task':'Завдання','gw.kind.chat':'Чат','gw.kind.msg':'Повідомлення',
     'thinking.title':'Ланцюжок думок','thinking.copy':'Копіювати','thinking.copied':'✓ Скопійовано','thinking.copy_err':'Не вдалося скопіювати','thinking.translate':'Перекласти','thinking.show_original':'Показати оригінал','thinking.translating':'Перекладаю…','thinking.translate_err':'Помилка перекладу',
     'dlg.title':'Делегувати агенту','dlg.agent':'Агент','dlg.agent.select':'Оберіть агента...','dlg.mode':'Режим',
     'dlg.mode.handoff':'Передача','dlg.mode.handoff.desc':'Повна передача. Відкриє термінал, ви продовжите роботу там.',
@@ -6030,7 +6035,7 @@ const TRANSLATIONS = {
     'cli.import.doing':'Importing…','cli.import.doing_n':'Importing {n} sessions…',
     'cli.import.result':'Imported: {n}','cli.import.skipped':' skipped: {n}','cli.import.errors':' errors: {n}',
     // #25 global workspace
-    'gw.nav':'Global','gw.tip':'Everything across all projects','gw.title':'Global workspace','gw.refresh':'Refresh','gw.err':'Could not load the global view','gw.search.ph':'Search tasks and chats in every project…','gw.search.hint':'Type at least two characters','gw.search.none':'Nothing matched','gw.search.more':'showing the first {n}','gw.tasks':'Tasks in every project','gw.st.backlog':'Backlog','gw.st.todo':'To do','gw.st.in_progress':'In progress','gw.st.done':'Done','gw.due':'Scheduled work','gw.overdue':'Overdue','gw.today':'Today','gw.upcoming':'Upcoming','gw.chats':'Chats in every project','gw.projects':'By project','gw.unassigned':'No project','gw.open.kanban':'Kanban, all projects','gw.open.schedule':'Schedule, all projects','gw.kind.task':'Task','gw.kind.chat':'Chat',
+    'gw.nav':'Global','gw.tip':'Everything across all projects','gw.title':'Global workspace','gw.refresh':'Refresh','gw.err':'Could not load the global view','gw.search.ph':'Search tasks and chats in every project…','gw.search.hint':'Type at least two characters','gw.search.none':'Nothing matched','gw.search.more':'showing the first {n}','gw.tasks':'Tasks in every project','gw.st.backlog':'Backlog','gw.st.todo':'To do','gw.st.in_progress':'In progress','gw.st.done':'Done','gw.due':'Scheduled work','gw.overdue':'Overdue','gw.today':'Today','gw.upcoming':'Upcoming','gw.chats':'Chats in every project','gw.projects':'By project','gw.unassigned':'No project','gw.open.kanban':'Kanban, all projects','gw.open.schedule':'Schedule, all projects','gw.kind.task':'Task','gw.kind.chat':'Chat','gw.kind.msg':'Message',
     'thinking.title':'Chain of thought','thinking.copy':'Copy','thinking.copied':'✓ Copied','thinking.copy_err':'Failed to copy','thinking.translate':'Translate','thinking.show_original':'Show original','thinking.translating':'Translating…','thinking.translate_err':'Translation failed',
     'dlg.title':'Delegate to Agent','dlg.agent':'Agent','dlg.agent.select':'Select agent...','dlg.mode':'Mode',
     'dlg.mode.handoff':'Handoff','dlg.mode.handoff.desc':'Full transfer. Opens terminal, you continue working there.',
@@ -6491,7 +6496,7 @@ const TRANSLATIONS = {
     'cli.import.doing':'Импортирую…','cli.import.doing_n':'Импортирую {n} сессий…',
     'cli.import.result':'Импортировано: {n}','cli.import.skipped':' пропущено: {n}','cli.import.errors':' ошибок: {n}',
     // #25 global workspace
-    'gw.nav':'Глобально','gw.tip':'Всё по всем проектам','gw.title':'Глобальное пространство','gw.refresh':'Обновить','gw.err':'Не удалось загрузить глобальный обзор','gw.search.ph':'Поиск задач и чатов во всех проектах…','gw.search.hint':'Введите не менее двух символов','gw.search.none':'Ничего не найдено','gw.search.more':'показаны первые {n}','gw.tasks':'Задачи во всех проектах','gw.st.backlog':'Бэклог','gw.st.todo':'К выполнению','gw.st.in_progress':'В работе','gw.st.done':'Готово','gw.due':'Запланированное','gw.overdue':'Просроченные','gw.today':'Сегодня','gw.upcoming':'Ближайшие','gw.chats':'Чаты во всех проектах','gw.projects':'По проектам','gw.unassigned':'Без проекта','gw.open.kanban':'Kanban, все проекты','gw.open.schedule':'Расписание, все проекты','gw.kind.task':'Задача','gw.kind.chat':'Чат',
+    'gw.nav':'Глобально','gw.tip':'Всё по всем проектам','gw.title':'Глобальное пространство','gw.refresh':'Обновить','gw.err':'Не удалось загрузить глобальный обзор','gw.search.ph':'Поиск задач и чатов во всех проектах…','gw.search.hint':'Введите не менее двух символов','gw.search.none':'Ничего не найдено','gw.search.more':'показаны первые {n}','gw.tasks':'Задачи во всех проектах','gw.st.backlog':'Бэклог','gw.st.todo':'К выполнению','gw.st.in_progress':'В работе','gw.st.done':'Готово','gw.due':'Запланированное','gw.overdue':'Просроченные','gw.today':'Сегодня','gw.upcoming':'Ближайшие','gw.chats':'Чаты во всех проектах','gw.projects':'По проектам','gw.unassigned':'Без проекта','gw.open.kanban':'Kanban, все проекты','gw.open.schedule':'Расписание, все проекты','gw.kind.task':'Задача','gw.kind.chat':'Чат','gw.kind.msg':'Сообщение',
     'thinking.title':'Цепочка рассуждений','thinking.copy':'Копировать','thinking.copied':'✓ Скопировано','thinking.copy_err':'Не удалось скопировать','thinking.translate':'Перевести','thinking.show_original':'Показать оригинал','thinking.translating':'Перевожу…','thinking.translate_err':'Ошибка перевода',
     'dlg.title':'Делегировать агенту','dlg.agent':'Агент','dlg.agent.select':'Выберите агента...','dlg.mode':'Режим',
     'dlg.mode.handoff':'Передача','dlg.mode.handoff.desc':'Полная передача. Откроет терминал, вы продолжите работу там.',
@@ -6858,7 +6863,7 @@ const TRANSLATIONS = {
     "cli.import.already_done":"✓ importé","cli.import.doing":"Importation…","cli.import.doing_n":"Importation de {n} sessions…","cli.import.result":"Importées : {n}",
     "cli.import.skipped":" ignorées : {n}","cli.import.errors":" erreurs : {n}","thinking.title":"Chaîne de pensée","thinking.copy":"Copier","thinking.copied":"✓ Copié",
     // #25 global workspace
-    "gw.nav":"Global","gw.tip":"Tout, tous projets confondus","gw.title":"Espace de travail global","gw.refresh":"Actualiser","gw.err":"Impossible de charger la vue globale","gw.search.ph":"Rechercher des tâches et des discussions dans tous les projets…","gw.search.hint":"Saisissez au moins deux caractères","gw.search.none":"Aucun résultat","gw.search.more":"affichage des {n} premiers","gw.tasks":"Tâches dans tous les projets","gw.st.backlog":"Backlog","gw.st.todo":"À faire","gw.st.in_progress":"En cours","gw.st.done":"Terminé","gw.due":"Travail planifié","gw.overdue":"En retard","gw.today":"Aujourd'hui","gw.upcoming":"À venir","gw.chats":"Discussions dans tous les projets","gw.projects":"Par projet","gw.unassigned":"Sans projet","gw.open.kanban":"Kanban, tous les projets","gw.open.schedule":"Planning, tous les projets","gw.kind.task":"Tâche","gw.kind.chat":"Discussion",
+    "gw.nav":"Global","gw.tip":"Tout, tous projets confondus","gw.title":"Espace de travail global","gw.refresh":"Actualiser","gw.err":"Impossible de charger la vue globale","gw.search.ph":"Rechercher des tâches et des discussions dans tous les projets…","gw.search.hint":"Saisissez au moins deux caractères","gw.search.none":"Aucun résultat","gw.search.more":"affichage des {n} premiers","gw.tasks":"Tâches dans tous les projets","gw.st.backlog":"Backlog","gw.st.todo":"À faire","gw.st.in_progress":"En cours","gw.st.done":"Terminé","gw.due":"Travail planifié","gw.overdue":"En retard","gw.today":"Aujourd'hui","gw.upcoming":"À venir","gw.chats":"Discussions dans tous les projets","gw.projects":"Par projet","gw.unassigned":"Sans projet","gw.open.kanban":"Kanban, tous les projets","gw.open.schedule":"Planning, tous les projets","gw.kind.task":"Tâche","gw.kind.chat":"Discussion","gw.kind.msg":"Message",
     "thinking.copy_err":"Échec de la copie","thinking.translate":"Traduire","thinking.show_original":"Afficher l'original","thinking.translating":"Traduction…",
     "thinking.translate_err":"Échec de la traduction","dlg.title":"Déléguer à un agent","dlg.agent":"Agent","dlg.agent.select":"Sélectionner un agent...","dlg.mode":"Mode","dlg.mode.handoff":"Transfert",
     "dlg.mode.handoff.desc":"Transfert complet. Ouvre un terminal, vous continuez le travail là-bas.","dlg.mode.sync":"Synchro",
@@ -7195,7 +7200,7 @@ const TRANSLATIONS = {
     "cli.import.no_sessions":"לא נמצאו סשנים","cli.import.msgs":"הודעות","cli.import.already":"כבר יובא","cli.import.already_done":"✓ יובא","cli.import.doing":"מייבא…",
     "cli.import.doing_n":"מייבא {n} סשנים…","cli.import.result":"יובאו: {n}","cli.import.skipped":" דולגו: {n}","cli.import.errors":" שגיאות: {n}","thinking.title":"שרשרת מחשבה","thinking.copy":"העתקה",
     // #25 global workspace
-    "gw.nav":"גלובלי","gw.tip":"הכול מכל הפרויקטים","gw.title":"מרחב עבודה גלובלי","gw.refresh":"רענון","gw.err":"לא ניתן לטעון את התצוגה הגלובלית","gw.search.ph":"חיפוש משימות ושיחות בכל הפרויקטים…","gw.search.hint":"יש להקליד שני תווים לפחות","gw.search.none":"לא נמצאו תוצאות","gw.search.more":"מוצגות {n} הראשונות","gw.tasks":"משימות בכל הפרויקטים","gw.st.backlog":"מאגר משימות","gw.st.todo":"לביצוע","gw.st.in_progress":"בעבודה","gw.st.done":"הושלם","gw.due":"עבודה מתוזמנת","gw.overdue":"באיחור","gw.today":"היום","gw.upcoming":"הקרובות","gw.chats":"שיחות בכל הפרויקטים","gw.projects":"לפי פרויקט","gw.unassigned":"ללא פרויקט","gw.open.kanban":"Kanban, כל הפרויקטים","gw.open.schedule":"לוח זמנים, כל הפרויקטים","gw.kind.task":"משימה","gw.kind.chat":"שיחה",
+    "gw.nav":"גלובלי","gw.tip":"הכול מכל הפרויקטים","gw.title":"מרחב עבודה גלובלי","gw.refresh":"רענון","gw.err":"לא ניתן לטעון את התצוגה הגלובלית","gw.search.ph":"חיפוש משימות ושיחות בכל הפרויקטים…","gw.search.hint":"יש להקליד שני תווים לפחות","gw.search.none":"לא נמצאו תוצאות","gw.search.more":"מוצגות {n} הראשונות","gw.tasks":"משימות בכל הפרויקטים","gw.st.backlog":"מאגר משימות","gw.st.todo":"לביצוע","gw.st.in_progress":"בעבודה","gw.st.done":"הושלם","gw.due":"עבודה מתוזמנת","gw.overdue":"באיחור","gw.today":"היום","gw.upcoming":"הקרובות","gw.chats":"שיחות בכל הפרויקטים","gw.projects":"לפי פרויקט","gw.unassigned":"ללא פרויקט","gw.open.kanban":"Kanban, כל הפרויקטים","gw.open.schedule":"לוח זמנים, כל הפרויקטים","gw.kind.task":"משימה","gw.kind.chat":"שיחה","gw.kind.msg":"הודעה",
     "thinking.copied":"✓ הועתק","thinking.copy_err":"ההעתקה נכשלה","thinking.translate":"תרגום","thinking.show_original":"הצגת המקור","thinking.translating":"מתרגם…",
     "thinking.translate_err":"התרגום נכשל","dlg.title":"האצלה ל-Agent","dlg.agent":"Agent","dlg.agent.select":"בחרו agent...","dlg.mode":"מצב","dlg.mode.handoff":"העברה",
     "dlg.mode.handoff.desc":"העברה מלאה. פותח טרמינל, אתם ממשיכים לעבוד שם.","dlg.mode.sync":"סנכרון","dlg.mode.sync.desc":"עבודה מקבילה. שני ה-agents פעילים, מתקשרים דרך קובץ דיאלוג.","dlg.task":"משימה",
@@ -14519,21 +14524,37 @@ async function gwSearch(v) {
   if (q.length < 2) { box.innerHTML = `<div class="gw-empty">${escH(t('gw.search.hint'))}</div>`; return; }
   // Sequence guard: a slow earlier request must not overwrite a newer answer.
   const seq = ++_gwSearchSeq;
-  let data;
+  let data, msgData = null;
   try {
-    const r = await fetch('/api/global/search?q=' + encodeURIComponent(q));
-    if (!r.ok) throw new Error(String(r.status));
-    data = await r.json();
+    const enc = encodeURIComponent(q);
+    const [gr, mr] = await Promise.all([
+      fetch('/api/global/search?q=' + enc),
+      // #190: message BODIES. A separate endpoint because it is an FTS5 index rather
+      // than a LIKE over tasks/sessions; if it fails the other half still renders.
+      fetch('/api/search/messages?q=' + enc).catch(() => null),
+    ]);
+    if (!gr.ok) throw new Error(String(gr.status));
+    data = await gr.json();
+    if (mr && mr.ok) { try { msgData = await mr.json(); } catch {} }
   } catch { box.innerHTML = `<div class="gw-empty">${escH(t('gw.err'))}</div>`; return; }
   if (seq !== _gwSearchSeq) return;
-  gwRenderSearch(data);
+  gwRenderSearch(data, msgData && msgData.results);
 }
 
-function gwRenderSearch(data) {
+// A hit's snippet arrives with \u0001 ... \u0002 around the match (see
+// message-search.js). Split on those FIRST and escape each part, so text that happens
+// to contain the same control bytes can only ever be text.
+function gwSnippetHtml(sn) {
+  return String(sn || '').split(/[\u0001\u0002]/)
+    .map((part, i) => (i % 2 ? `<mark>${escH(part)}</mark>` : escH(part))).join('');
+}
+
+function gwRenderSearch(data, msgRows) {
   const box = $i('gwSearchRes');
   if (!box) return;
   const rows = data.results || [];
-  if (!rows.length) { box.innerHTML = `<div class="gw-empty">${escH(t('gw.search.none'))}</div>`; return; }
+  const msgs = Array.isArray(msgRows) ? msgRows : [];
+  if (!rows.length && !msgs.length) { box.innerHTML = `<div class="gw-empty">${escH(t('gw.search.none'))}</div>`; return; }
   const body = rows.map(r => {
     const proj = r.project_name ? `<span class="gw-proj">${escH(r.project_name)}</span>` : '';
     const kind = escH(t(r.kind === 'task' ? 'gw.kind.task' : 'gw.kind.chat'));
@@ -14543,9 +14564,19 @@ function gwRenderSearch(data) {
     return `<button type="button" class="gw-row" ${open}><span class="gw-kind">${kind}</span>`
       + `<span class="gw-name" title="${escH(r.title)}">${escH(r.title)}</span>${proj}</button>`;
   }).join('');
+  // Message hits open the chat they belong to. Where in that chat the match is cannot
+  // be jumped to: a message has no anchor in the transcript yet, so the snippet is what
+  // tells the reader what they are looking at.
+  const msgBody = msgs.map(r => {
+    const proj = r.project_name ? `<span class="gw-proj">${escH(r.project_name)}</span>` : '';
+    return `<button type="button" class="gw-row gw-row-msg" onclick="activityOpen('${r.session_id}','${r.project_id || ''}')">`
+      + `<span class="gw-kind">${escH(t('gw.kind.msg'))}</span>`
+      + `<span class="gw-name" title="${escH(r.title)}">${escH(r.title)}</span>${proj}`
+      + `<span class="gw-snip">${gwSnippetHtml(r.snippet)}</span></button>`;
+  }).join('');
   const more = data.truncated
     ? `<div class="gw-empty">${escH(t('gw.search.more').replace('{n}', rows.length))}</div>` : '';
-  box.innerHTML = `<div class="gw-sec"><div class="gw-sec-body">${body}</div>${more}</div>`;
+  box.innerHTML = `<div class="gw-sec"><div class="gw-sec-body">${body}${msgBody}</div>${more}</div>`;
 }
 
 async function loadActivity() {
