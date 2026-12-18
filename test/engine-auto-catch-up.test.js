@@ -22,8 +22,8 @@ const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const WebSocket = require('ws');
-const { DatabaseSync } = require('node:sqlite');
 const { TMUX_SOCKET } = require('../terminal-bridge');
+const openDatabase = require('../db-adapter'); // the server's own driver pick, so this reads the DB on Node 20 too
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -76,7 +76,7 @@ async function makeSession(title, { cursor }) {
   const cid = crypto.randomUUID();
   const file = path.join(PROJ, cid + '.jsonl');
   fs.writeFileSync(file, rec('user', 'old question', '2026-01-01T00:00:00.000Z') + rec('assistant', [{ type: 'text', text: 'old answer' }], '2026-01-01T00:00:01.000Z'));
-  const db = new DatabaseSync(path.join(APP_DIR, 'data', 'chats.db'));
+  const db = openDatabase(path.join(APP_DIR, 'data', 'chats.db'));
   db.prepare(`UPDATE sessions SET claude_session_id=?, run_engine='subscription', transcript_offset=? WHERE id=?`)
     .run(cid, cursor ? fs.statSync(file).size : null, created.id);
   db.close();
@@ -86,7 +86,7 @@ async function makeSession(title, { cursor }) {
   return { id: created.id, file };
 }
 function rows(id) {
-  const db = new DatabaseSync(path.join(APP_DIR, 'data', 'chats.db'), { readOnly: true });
+  const db = openDatabase(path.join(APP_DIR, 'data', 'chats.db'));
   try { return db.prepare(`SELECT role, type, content FROM messages WHERE session_id=? ORDER BY id`).all(id).map(r => [r.role, r.type, r.content]); }
   finally { db.close(); }
 }
