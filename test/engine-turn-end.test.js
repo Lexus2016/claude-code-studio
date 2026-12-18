@@ -79,6 +79,10 @@ const toolResult = (id, text) => ({ type: 'user', message: { role: 'user', conte
   check('…and HOLDS while a tool call is unanswered', CI.quietNetVerdict({ sawOutput: true, quietPolls: 400, netPolls: 4, openTools: 1 }), 'hold');
   check('a pending prompt widens the net by its grace', CI.quietNetVerdict({ sawOutput: true, quietPolls: 10, netPolls: 4, graceP: 8 }), 'wait');
   check('the default net is the documented ~18 s', CI.QUIET_NET_POLLS, 4); // CLAUDE_QUIET_POLLS above
+  // Two complete messages joined bare read as one sentence ("…the file.Found it"), and the reply to a
+  // clarification typed mid-turn disappeared into the end of the answer before it.
+  check('the first message of a turn adds no separator', CI.turnTextPiece('', 'Hello.'), 'Hello.');
+  check('each later message starts on a new paragraph', CI.turnTextPiece('Hello.', 'Next.'), '\n\nNext.');
 
   check('no background debt, no notice', CI.describeBackgroundForPane(0), null);
   const bg = CI.describeBackgroundForPane(2);
@@ -220,10 +224,12 @@ setInterval(() => {}, 1e6);
   // reload can put it back where it happened. Relative to the run's own fullText.
   console.log('\n4. where in the text each call happened (T2)');
   const ev = inter.r.toolEvents || [];
-  check('the turn text is the three blocks as they came', inter.r.fullText.startsWith('Before the call.Middle.After.'), true);
+  check('the turn text is the three messages as they came, a blank line between them (as the API engine joins them)',
+    inter.r.fullText.startsWith('Before the call.\n\nMiddle.\n\nAfter.'), true);
+  check('the chat heard exactly the text that is stored', texts(inter), inter.r.fullText);
   check('three calls, in order', ev.map(e => e.name), ['Write', 'Edit', 'Bash']);
   check('each call knows how much text preceded it',
-    ev.map(e => inter.r.fullText.slice(0, e.textAt)), ['Before the call.', 'Before the call.Middle.', 'Before the call.Middle.']);
+    ev.map(e => inter.r.fullText.slice(0, e.textAt)), ['Before the call.', 'Before the call.\n\nMiddle.', 'Before the call.\n\nMiddle.']);
   check('a turn with one call before any text starts at 0, with text only after it',
     (plain.r.toolEvents || []).map(e => e.textAt), [0]);
 

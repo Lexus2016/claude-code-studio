@@ -792,6 +792,12 @@ function openToolNames(open) {
 // detector can read idle. The transcript is the signal that can tell a silent command from
 // a finished turn. The caller turns a 'hold' into 'finish' when the tmux session is gone:
 // nothing is left to wait for, and the idle watchdog is the only other way out.
+// The text one more complete assistant message adds to a turn: the same "\n\n" the API engine puts between
+// messages (stream-events.js), so both engines store and show a turn alike.
+function turnTextPiece(turnText, text) {
+  return (turnText ? '\n\n' : '') + text;
+}
+
 function quietNetVerdict({ sawOutput, quietPolls, graceP = 0, openTools = 0, netPolls = QUIET_NET_POLLS } = {}) {
   if (!sawOutput || !(quietPolls >= netPolls + graceP)) return 'wait';
   return openTools > 0 ? 'hold' : 'finish';
@@ -1195,9 +1201,12 @@ async function runInteractiveSingle(params) {
             if (Array.isArray(blocks)) {
               for (const block of blocks) {
                 if (block.type === 'text' && block.text) {
-                  fullText += block.text;
+                  // Each transcript record is a COMPLETE message; joined bare, two messages read as one
+                  // sentence and the reply to a clarification typed mid-turn vanished into the answer before it.
+                  const piece = turnTextPiece(fullText, block.text);
+                  fullText += piece;
                   sawOutput = true;
-                  wsSend({ type: 'text', text: block.text });
+                  wsSend({ type: 'text', text: piece });
                 } else if (block.type === 'thinking' && block.thinking) {
                   fullThinking += block.thinking;
                   sawOutput = true;
@@ -1556,4 +1565,4 @@ function catchUpFromTranscript({ cid, startOffset = 0 } = {}) {
   return out;
 }
 
-module.exports = { suspendedMs, SUSPEND_GAP_MS, trackToolCalls, openToolNames, quietNetVerdict, describeBackgroundForPane, describeQuietNetExit, QUIET_NET_POLLS, runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, tmuxName, listOrphanedDefaultSocketSessions, paneAwaitingInput, paneAwaitingSelection, promptOptions, answerPrompt, paneBusy, paneBusyReason, promptExcerpt, buildInteractiveCommand, tmuxLaunchCommand, ENGINE_IDLE_KILL_MS, listEngineSessions, engineSessionClients, engineSessionId, touchEngineSession, reapIdleEngineSessions, startEngineIdleReaper };
+module.exports = { turnTextPiece, suspendedMs, SUSPEND_GAP_MS, trackToolCalls, openToolNames, quietNetVerdict, describeBackgroundForPane, describeQuietNetExit, QUIET_NET_POLLS, runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, tmuxName, listOrphanedDefaultSocketSessions, paneAwaitingInput, paneAwaitingSelection, promptOptions, answerPrompt, paneBusy, paneBusyReason, promptExcerpt, buildInteractiveCommand, tmuxLaunchCommand, ENGINE_IDLE_KILL_MS, listEngineSessions, engineSessionClients, engineSessionId, touchEngineSession, reapIdleEngineSessions, startEngineIdleReaper };
