@@ -259,15 +259,25 @@ the chat with nothing new while the pane works. Three rules, measured on CLI 2.1
   busy pane bump it is the #130 bug again, and `engine-turn-end.test.js` pins that. A
   command silent for longer than `CLAUDE_IDLE_TIMEOUT_MS` ends as an error that names the
   unanswered calls, not as a silent "Done".
+- **A turn's messages are joined with a blank line, on the wire and in the row.**
+  Each transcript record is a COMPLETE assistant message; concatenated bare, two of them
+  read as one sentence and a clarification's reply vanished into the end of the answer
+  before it (#192). `turnTextPiece()` uses the same `"\n\n"` the API engine puts between
+  messages (`stream-events.js`), and `textAt` offsets stay on message boundaries.
 - **The exit reason rides `resultMeta.exitReason`** into the existing `done` frame
   (`end_turn`, `quiet`, `aborted`, `idle_timeout`, `hard_cap`, `no_reply`). The default is
   `end_turn` and only the net overrides it, so the pinned completion statement
   (`interrupt-delivery.test.js`) is untouched. A turn closed by the net, or one that left
   a background shell running, appends a `---`-fenced status line to the text — a
   headless run loses a background shell with the turn, the TUI does not: the pane carries
-  on by itself and that follow-up is not streamed. The existing session-bar **Catch up**
-  button (`/api/sessions/:id/catch-up`) pulls it in; streaming it live would need a rule
-  for which unsolicited turn a chat may adopt, and was not built.
+  on by itself and that follow-up is not streamed. It is PULLED, not streamed: the
+  session-bar **Catch up** button (`/api/sessions/:id/catch-up`) and, since #192, a 10 s
+  watcher that reads the same body (`catchUpSession`) for every idle `ccs-*` pane whose
+  cursor is already set and whose transcript grew, then tells the open pages
+  (`caught_up`). Streaming it live would need a rule for which unsolicited turn a chat may
+  adopt, and was not built. Every engine turn the server itself read moves the cursor
+  (`syncTranscriptCursor`), or the watcher would import it a second time;
+  `engine-auto-catch-up.test.js` pins the once-only import against a real pane.
 - **`engine_alive` is state, not pane text** (the pane is never the primary signal; its
   wording changes between versions). One small frame every few polls, only once the chat
   has been silent ~9 s, only while the pane reads busy or a tool call is open, never
