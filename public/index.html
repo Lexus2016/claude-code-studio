@@ -8996,6 +8996,13 @@ function handleWsMsg(d) {
       }
       break;
 
+    case 'caught_up':
+      // The idle engine pane answered on its own (a background task finished, or someone
+      // typed in the live pane) and the server imported it. Redraw the chat on screen;
+      // another tab gets it when it is opened, since loadSess reads the database.
+      if (isVisible && !isGen && tabId === currentSessionId) loadSess(currentSessionId);
+      break;
+
     case 'stream_gap':
       // Honest about an incomplete replay: the buffer overflowed while this browser
       // was away, so some live activity never arrived. The answer itself is re-read

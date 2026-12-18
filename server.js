@@ -138,7 +138,7 @@ const botsLogic = require('./bots');
 const BARE_MENTION_PROMPT = "You were addressed directly with no other text — greet them and ask what they need, or continue naturally if there is relevant prior context in this conversation.";
 const { claudeProjectsDir } = require('./claude-firstrun');
 const { createBackpressureSink } = require('./ws-backpressure');
-const { runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, tmuxName: interactiveTmuxName, listOrphanedDefaultSocketSessions, startEngineIdleReaper, answerPrompt: answerEnginePrompt } = require('./claude-interactive');
+const { runInteractiveSingle, killInteractiveTmux, tmuxAvailable, catchUpFromTranscript, transcriptSize, listEngineSessions, engineSessionId, tmuxName: interactiveTmuxName, listOrphanedDefaultSocketSessions, startEngineIdleReaper, answerPrompt: answerEnginePrompt } = require('./claude-interactive');
 // The prompt a subscription turn is blocked on, kept so a RELOADED page can be told (#130).
 const enginePrompts = require('./engine-prompts').createEnginePromptStore();
 // Sessions with an answer (#131) on its way into the pane: one at a time per pane, so a
@@ -2259,7 +2259,7 @@ async function startTask(task) {
           const _tb = (taskBuffers.get(task.id) || '') + r.fullText;
           taskBuffers.set(task.id, _tb.length > MAX_CHAT_BUFFER ? _tb.slice(-MAX_CHAT_BUFFER) : _tb);
         }
-        if (r.cid) { newCid = r.cid; currentTaskCid = r.cid; try { stmts.updateClaudeId.run(r.cid, sessionId); } catch {} }
+        if (r.cid) { newCid = r.cid; currentTaskCid = r.cid; try { stmts.updateClaudeId.run(r.cid, sessionId); } catch {} syncTranscriptCursor(sessionId, r.cid); }
         if (!r.completed) hasError = true;
         lastTaskResult = r.completed ? { subtype: 'success' } : { subtype: 'error' };
 
@@ -9511,24 +9511,30 @@ app.post('/api/sessions/:id/open-terminal', (req, res) => {
 // Reads <cid>.jsonl bytes appended since the stored cursor, persists them as
 // messages, and advances the cursor. Pull-on-demand — no live watcher.
 app.post('/api/sessions/:id/catch-up', (req, res) => {
-  const id = req.params.id;
+  const r = catchUpSession(req.params.id);
+  res.status(r.status).json(r.body);
+});
+
+// The endpoint's body, shared with the automatic catch-up below. Synchronous from the
+// liveness check to the cursor update, so a web turn cannot start in between.
+function catchUpSession(id) {
   const session = stmts.getSession.get(id);
-  if (!session) return res.status(404).json({ error: 'Session not found' });
+  if (!session) return { status: 404, body: { error: 'Session not found' } };
   const cid = sanitizeSessionId(session.claude_session_id);
-  if (!cid) return res.status(400).json({ error: 'No Claude session ID' });
+  if (!cid) return { status: 400, body: { error: 'No Claude session ID' } };
   // Don't race a live web turn — its own post-turn cursor sync would fight ours.
   if (isSessionLive(id)) {
-    return res.status(409).json({ error: 'Session is busy — wait for the current reply to finish.' });
+    return { status: 409, body: { error: 'Session is busy — wait for the current reply to finish.' } };
   }
   // First catch-up ever (cursor never set): baseline at the current EOF and import
   // nothing, so prior history already in SQLite is never re-imported as duplicates.
   if (session.transcript_offset == null) {
     const sz = transcriptSize(cid);
     try { db.prepare(`UPDATE sessions SET transcript_offset=? WHERE id=?`).run(sz == null ? 0 : sz, id); } catch {}
-    return res.json({ ok: true, count: 0, baseline: true });
+    return { status: 200, body: { ok: true, count: 0, baseline: true } };
   }
   const r = catchUpFromTranscript({ cid, startOffset: Number(session.transcript_offset) || 0 });
-  if (!r.found) return res.json({ ok: true, count: 0, note: 'no transcript on this host' });
+  if (!r.found) return { status: 200, body: { ok: true, count: 0, note: 'no transcript on this host' } };
   // Persist with each message's REAL transcript timestamp as created_at (not
   // datetime('now')): caught-up turns slot into history at the time they actually
   // happened, and multi-turn imports keep correct order — datetime('now') has 1s
@@ -9551,10 +9557,46 @@ app.post('/api/sessions/:id/catch-up', (req, res) => {
     persist(r.events, r.offset);
   } catch (e) {
     log.error('catch-up persist failed', { sessionId: id, err: e.message });
-    return res.status(500).json({ error: 'Failed to persist caught-up messages' });
+    return { status: 500, body: { error: 'Failed to persist caught-up messages' } };
   }
-  res.json({ ok: true, count: r.events.length });
-});
+  return { status: 200, body: { ok: true, count: r.events.length } };
+}
+
+// An idle subscription pane can answer on its own: a background agent or shell that
+// finishes after the turn ended makes the CLI start a NEW turn (`<task-notification>`),
+// and anything typed in the live pane is a turn too. No web turn is reading the
+// transcript then, so the pane showed an answer the chat never got until someone
+// pressed Catch up. Pull it in automatically while no web turn runs, and tell the open
+// pages to reload. Only sessions whose cursor is already set: a NULL cursor is the
+// baseline case, which imports nothing.
+// Every engine turn the server itself read must move the cursor past it, or the
+// automatic catch-up imports that turn a second time. Only a cursor that is already
+// set is moved; a NULL one stays the baseline case.
+function syncTranscriptCursor(sessionId, cid) {
+  try {
+    const sz = transcriptSize(cid);
+    if (sz != null) db.prepare(`UPDATE sessions SET transcript_offset=? WHERE id=? AND transcript_offset IS NOT NULL`).run(sz, sessionId);
+  } catch {}
+}
+
+const AUTO_CATCH_UP_MS = Number(process.env.CCS_AUTO_CATCH_UP_MS) > 0 ? Number(process.env.CCS_AUTO_CATCH_UP_MS) : 10000; // env: a test hook
+function autoCatchUpEngineSessions() {
+  for (const name of listEngineSessions()) {
+    const id = engineSessionId(name);
+    if (!id || isSessionLive(id)) continue;
+    const session = stmts.getSession.get(id);
+    const cid = session && sanitizeSessionId(session.claude_session_id);
+    if (!cid || session.transcript_offset == null) continue;
+    const size = transcriptSize(cid);
+    if (size == null || size <= Number(session.transcript_offset)) continue;
+    const r = catchUpSession(id);
+    if (r.status === 200 && r.body.count > 0) {
+      log.info('engine auto catch-up', { sessionId: id, count: r.body.count });
+      broadcastToSession(id, { type: 'caught_up', sessionId: id, tabId: id, count: r.body.count });
+    }
+  }
+}
+setInterval(() => { try { autoCatchUpEngineSessions(); } catch (e) { log.warn('engine auto catch-up failed', { err: e.message }); } }, AUTO_CATCH_UP_MS).unref();
 
 // Paginated messages — GET /api/sessions/:id/messages?limit=50&offset=0
 app.get('/api/sessions/:id/messages', (req, res) => {
@@ -10987,7 +11029,7 @@ async function processTelegramChat({ sessionId, text, userId, chatId, threadId, 
         const _cb = (chatBuffers.get(sessionId) || '') + r.fullText;
         chatBuffers.set(sessionId, _cb.length > MAX_CHAT_BUFFER ? _cb.slice(-MAX_CHAT_BUFFER) : _cb);
       }
-      if (r.cid) { try { stmts.updateClaudeId.run(r.cid, sessionId); } catch {} }
+      if (r.cid) { try { stmts.updateClaudeId.run(r.cid, sessionId); } catch {} syncTranscriptCursor(sessionId, r.cid); }
     } else if (tgBots.length) {
       // Mentions work from Telegram exactly as they do in the chat: same parser, same
       // sequential dispatch, same per-bot session. The reply carries a header per bot
