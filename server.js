@@ -121,6 +121,7 @@ const editorLinks = require('./editor-links');
 const UNATTENDED_MAX_TURNS = 30;
 
 const { isTransientOverload, shouldRetryOverload, detectUsageLimit, taskStatusForStop } = require('./rate-limit-utils');
+const chatResume = require('./chat-resume');
 const { detectAuthError, authErrorNotice } = require('./auth-errors');
 const { buildTerminalCommand: buildDelegateCommand, winTerminalArgs, hasCommand, isHeadless, getLinuxTerminalCandidates } = require('./delegate-terminal');
 const { sanitizeAgentCatalog } = require('./agent-catalog');
@@ -763,6 +764,8 @@ try { db.exec(`ALTER TABLE tasks ADD COLUMN mode TEXT DEFAULT 'auto'`); } catch 
 try { db.exec(`ALTER TABLE tasks ADD COLUMN agent_mode TEXT DEFAULT 'single'`); } catch {}
 try { db.exec(`ALTER TABLE tasks ADD COLUMN max_turns INTEGER DEFAULT 30`); } catch {}
 try { db.exec(`ALTER TABLE sessions ADD COLUMN retry_count INTEGER DEFAULT 0`); } catch {}
+// #196: how many automatic resumes after an account usage limit this chat has spent
+try { db.exec(`ALTER TABLE sessions ADD COLUMN usage_limit_pauses INTEGER DEFAULT 0`); } catch {}
 try { db.exec(`ALTER TABLE tasks ADD COLUMN worker_pid INTEGER`); } catch {}
 try { db.exec(`ALTER TABLE tasks ADD COLUMN attachments TEXT`); } catch {}
 try { db.exec(`ALTER TABLE messages ADD COLUMN attachments TEXT`); } catch {}
@@ -938,6 +941,22 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_queued_session ON queued_messages(session_id);
+
+  -- #196 — a chat resumed after an account usage limit. queued_messages holds a message
+  -- waiting behind a RUNNING turn and is deleted the moment it is dequeued, on purpose;
+  -- this row is the opposite: it must outlive the process, because the reset can be hours
+  -- away and a restart in between must not lose what the chat promised. One row per chat
+  -- (the latest stop wins). The tick in server.js dispatches it as a normal chat turn.
+  CREATE TABLE IF NOT EXISTS chat_resumes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL,
+    resume_at  INTEGER NOT NULL,
+    prompt     TEXT NOT NULL,
+    reason     TEXT DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_resume_session ON chat_resumes(session_id);
+  CREATE INDEX IF NOT EXISTS idx_chat_resume_due ON chat_resumes(resume_at);
 
   CREATE TABLE IF NOT EXISTS project_bots (
     project_id TEXT NOT NULL,
@@ -4325,6 +4344,112 @@ function _sleepAbortable(ms, signal) {
   });
 }
 
+// ─── #196 — scheduled chat resumes ─────────────────────────────────────────────────────
+//
+// A chat stopped by the account usage quota is not finished work, and the promise to finish
+// it has to survive a restart (the reset can be hours away). The row is written here, the
+// decision and the wording live in chat-resume.js, and the tick at the bottom of this block
+// dispatches the resume through the session's own socket — the only thing in this server
+// that can drive processChat, which is scoped to the WebSocket that owns the turn.
+const chatResumeStmts = {
+  // One row per session: a second stop before the first fired simply moves the deadline.
+  upsert: db.prepare(`INSERT INTO chat_resumes (session_id,resume_at,prompt,reason) VALUES (?,?,?,?)
+    ON CONFLICT(session_id) DO UPDATE SET resume_at=excluded.resume_at, prompt=excluded.prompt, reason=excluded.reason`),
+  get: db.prepare(`SELECT * FROM chat_resumes WHERE session_id=?`),
+  del: db.prepare(`DELETE FROM chat_resumes WHERE session_id=?`),
+  due: db.prepare(`SELECT * FROM chat_resumes WHERE resume_at<=? ORDER BY resume_at LIMIT 20`),
+  bumpPauses: db.prepare(`UPDATE sessions SET usage_limit_pauses=COALESCE(usage_limit_pauses,0)+1 WHERE id=?`),
+  clearPauses: db.prepare(`UPDATE sessions SET usage_limit_pauses=0 WHERE id=?`),
+};
+
+/**
+ * Turn a quota stop into a scheduled resume, or explain why this one gets none.
+ * @returns {{action:'schedule'|'exhausted'|'skip', resumeAt?:number, notice:string}}
+ */
+function scheduleChatResume({ sessionId, tabId, limit, weekly = false, now = Date.now() } = {}) {
+  const sess = sessionId ? stmts.getSession.get(sessionId) : null;
+  const plan = chatResume.planResume({
+    limit,
+    nowSec: Math.floor(now / 1000),
+    pauses: sess?.usage_limit_pauses || 0,
+    maxPauses: MAX_USAGE_LIMIT_PAUSES,
+    fallbackWaitSec: USAGE_LIMIT_FALLBACK_WAIT_S,
+    weekly,
+  });
+  if (plan.action !== 'schedule') {
+    log.warn('usage-limit-no-resume', { sessionId, action: plan.action, reason: plan.reason });
+    return { action: plan.action, notice: chatResume.stopNotice(plan) };
+  }
+  try {
+    chatResumeStmts.upsert.run(sessionId, plan.resumeAt, chatResume.RESUME_PROMPT, plan.reason);
+    chatResumeStmts.bumpPauses.run(sessionId);
+  } catch (e) {
+    // The notice is still worth showing: the turn is over either way, and the wording tells
+    // the user to send a message rather than wait for a resume that was never stored.
+    log.error('chat resume persist failed', { sessionId, err: e.message });
+    return { action: 'failed', notice: chatResume.stopNotice({ action: 'failed', reason: 'the resume could not be saved' }) };
+  }
+  const frame = { type: 'chat_resume_scheduled', sessionId, resumeAt: plan.resumeAt, timeZone: limit?.timeZone || null, ...(tabId ? { tabId } : {}) };
+  try { broadcastToSession(sessionId, frame); } catch {}
+  log.warn('usage-limit-resume-scheduled', { sessionId, resumeAt: new Date(plan.resumeAt * 1000).toISOString(), reason: plan.reason });
+  return {
+    action: 'schedule',
+    resumeAt: plan.resumeAt,
+    notice: chatResume.resumeNotice({ resumeAt: plan.resumeAt, timeZone: limit?.timeZone, message: limit?.message }),
+  };
+}
+
+// Every 15s: fire the resumes whose reset has passed. Nothing else in the server reads the
+// table, so a row that is dispatched here is deleted FIRST — the same invariant queued_messages
+// states: re-running a chat turn bills again and can edit files twice, losing one row cannot.
+const CHAT_RESUME_TICK_MS = Number(process.env.CCS_CHAT_RESUME_MS) > 0 ? Number(process.env.CCS_CHAT_RESUME_MS) : 15000; // env: a test hook
+function dispatchDueChatResumes(now = Date.now()) {
+  let rows = [];
+  try { rows = chatResumeStmts.due.all(Math.floor(now / 1000)); } catch (e) { log.error('chat resume scan failed', { err: e.message }); return 0; }
+  let fired = 0;
+  for (const row of rows) {
+    const sess = stmts.getSession.get(row.session_id);
+    if (!sess) { try { chatResumeStmts.del.run(row.session_id); } catch {} continue; }
+    // A live turn owns the chat; dispatching now would only queue a second turn behind it.
+    if (isSessionLive(row.session_id)) continue;
+    const watchers = sessionWatchers.get(row.session_id);
+    const live = watchers ? [...watchers].find(w => w.readyState === 1) : null;
+    // No page is watching this chat, and nothing here can drive a chat turn without the
+    // socket that owns processChat. The row WAITS — durably, unlike the old in-memory wait —
+    // and fires on the first tick after the chat is opened again.
+    if (!live) continue;
+    try { chatResumeStmts.del.run(row.session_id); } catch {}
+    let mcp = [], skills = [];
+    try { mcp = JSON.parse(sess.active_mcp || '[]'); } catch {}
+    try { skills = JSON.parse(sess.active_skills || '[]'); } catch {}
+    // Rebuilt from the SESSION row, not from whatever the last browser had selected — the
+    // same rule resume_interrupted states, and for the same reason: a stored chat must not
+    // come back on another model, mode or skill set than the one it was cut off in.
+    const frame = {
+      type: 'chat', sessionId: row.session_id, tabId: row.session_id,
+      text: row.prompt, retry: true, resumeReason: 'usage_limit',
+      ...(sess.max_turns != null ? { maxTurns: sess.max_turns } : {}),
+      ...(sess.effort != null ? { effort: sess.effort } : {}),
+      ...(sess.workdir ? { workdir: sess.workdir } : {}),
+      skills, mcpServers: mcp,
+      mode: sess.mode || 'auto', agentMode: sess.agent_mode || 'single',
+      model: sess.model || 'sonnet',
+      ...(sess.run_engine === 'subscription' ? { engine: 'subscription' } : {}),
+    };
+    try {
+      live.emit('message', JSON.stringify(frame));
+      fired++;
+      log.info('usage-limit-resume-fired', { sessionId: row.session_id, resumeAt: row.resume_at });
+    } catch (e) {
+      // The row is already gone; say so plainly rather than leave a silent gap.
+      log.error('chat resume dispatch failed', { sessionId: row.session_id, err: e.message });
+      try { broadcastToSession(row.session_id, { type: 'text', text: '\n\n⚠️ **Usage limit** — the scheduled resume could not be started. Send a message to continue.\n\n', sessionId: row.session_id, tabId: row.session_id }); } catch {}
+    }
+  }
+  return fired;
+}
+setInterval(() => { try { dispatchDueChatResumes(); } catch (e) { log.warn('chat resume tick failed', { err: e.message }); } }, CHAT_RESUME_TICK_MS).unref();
+
 // Turn the CLI's stop `subtype` (plus whatever landed on stderr) into a sentence a
 // user can act on. Kept next to isResettableClaudeSessionError because both read the
 // same two fields, and both are the only places that interpret them.
@@ -4597,6 +4722,24 @@ async function runCliSingle(p) {
       }
     }
 
+    // ⏸ #196 — an account quota stop has to be read BEFORE the success break below. The CLI
+    // reports it as plain text on a turn whose subtype is 'success' (the banner IS that
+    // turn's whole output), and detectUsageLimit() was only ever called by the task worker,
+    // so a chat answered the banner and ended with nothing to resume it. Same ordering rule
+    // as the auth stop above, and the same tail-only scan: an agent that merely *discusses*
+    // a rate limit does so mid-run, while the banner is the last thing emitted.
+    {
+      const _lastTurn = fullText.slice(fullTextBefore);
+      const _resultText = typeof resultData?.result === 'string' ? resultData.result : '';
+      const _limit = detectUsageLimit({ texts: [_lastTurn.slice(-USAGE_LIMIT_TAIL_CHARS), _resultText] });
+      if (_limit) {
+        const _planned = scheduleChatResume({ sessionId, tabId, limit: _limit });
+        fullText += _planned.notice;
+        emitTurnNotice({ ws, sessionId, tabId, text: _planned.notice });
+        break;
+      }
+    }
+
     // ✅ Success — agent finished naturally, unless it left a background task behind
     // that even the harvest run did not collect. Saying "Done" there is the bug.
     if (resultData?.subtype === 'success') {
@@ -4623,6 +4766,20 @@ async function runCliSingle(p) {
         // Don't auto-wait if retries exhausted, too far away, or 7-day limit
         if (rateLimitWaitCount >= MAX_RATE_LIMIT_WAITS || waitMs > MAX_RATE_LIMIT_WAIT_MS || rateLimitType === 'seven_day') {
           const reason = rateLimitWaitCount >= MAX_RATE_LIMIT_WAITS ? 'retries exhausted' : rateLimitType === 'seven_day' ? '7-day limit' : 'reset too far';
+          // #196 — this used to dead-end on "retry manually later" with nothing left
+          // behind: a reset further out than the in-memory wait could hold was simply
+          // dropped. Persist a resume instead, unless the stop is the transient server
+          // throttle (that one never carries a quota signature and keeps its notice).
+          const _quota = detectUsageLimit({ texts: [fullText.slice(fullTextBefore).slice(-USAGE_LIMIT_TAIL_CHARS), typeof resultData?.result === 'string' ? resultData.result : '', errorText] });
+          const _limit = _quota || (rateLimitType === 'seven_day'
+            ? { reason: 'usage_limit', message: `7-day limit (${reason})`, resetAt: resetsAt || null, timeZone: null }
+            : null);
+          if (_limit) {
+            const _planned = scheduleChatResume({ sessionId, tabId, limit: _limit, weekly: rateLimitType === 'seven_day' });
+            fullText += _planned.notice;
+            emitTurnNotice({ ws, sessionId, tabId, text: _planned.notice });
+            break;
+          }
           const notice = `\n\n⚠️ **Rate limit** — ${reason}. Please retry manually later.\n\n`;
           fullText += notice;
           emitTurnNotice({ ws, sessionId, tabId, text: notice });
@@ -4951,6 +5108,24 @@ async function runSshSingle(p) {
       }
     }
 
+    // ⏸ #196 — an account quota stop has to be read BEFORE the success break below. The CLI
+    // reports it as plain text on a turn whose subtype is 'success' (the banner IS that
+    // turn's whole output), and detectUsageLimit() was only ever called by the task worker,
+    // so a chat answered the banner and ended with nothing to resume it. Same ordering rule
+    // as the auth stop above, and the same tail-only scan: an agent that merely *discusses*
+    // a rate limit does so mid-run, while the banner is the last thing emitted.
+    {
+      const _lastTurn = fullText.slice(fullTextBefore);
+      const _resultText = typeof resultData?.result === 'string' ? resultData.result : '';
+      const _limit = detectUsageLimit({ texts: [_lastTurn.slice(-USAGE_LIMIT_TAIL_CHARS), _resultText] });
+      if (_limit) {
+        const _planned = scheduleChatResume({ sessionId, tabId, limit: _limit });
+        fullText += _planned.notice;
+        emitTurnNotice({ ws, sessionId, tabId, text: _planned.notice });
+        break;
+      }
+    }
+
     if (resultData?.subtype === 'success') {
       const _owed = runContinuation.backgroundOutstanding(bgState);
       const _stranded = runContinuation.describeStrandedBackgroundTask({ outstanding: _owed, nudges: bgNudges });
@@ -4973,6 +5148,20 @@ async function runSshSingle(p) {
         const waitMs = Math.max(MIN_RATE_LIMIT_WAIT_MS, resetsAt ? (resetsAt * 1000) - Date.now() + 5000 : 60000 * (rateLimitWaitCount + 1));
         if (rateLimitWaitCount >= MAX_RATE_LIMIT_WAITS || waitMs > MAX_RATE_LIMIT_WAIT_MS || rateLimitType === 'seven_day') {
           const reason = rateLimitWaitCount >= MAX_RATE_LIMIT_WAITS ? 'retries exhausted' : rateLimitType === 'seven_day' ? '7-day limit' : 'reset too far';
+          // #196 — this used to dead-end on "retry manually later" with nothing left
+          // behind: a reset further out than the in-memory wait could hold was simply
+          // dropped. Persist a resume instead, unless the stop is the transient server
+          // throttle (that one never carries a quota signature and keeps its notice).
+          const _quota = detectUsageLimit({ texts: [fullText.slice(fullTextBefore).slice(-USAGE_LIMIT_TAIL_CHARS), typeof resultData?.result === 'string' ? resultData.result : '', errorText] });
+          const _limit = _quota || (rateLimitType === 'seven_day'
+            ? { reason: 'usage_limit', message: `7-day limit (${reason})`, resetAt: resetsAt || null, timeZone: null }
+            : null);
+          if (_limit) {
+            const _planned = scheduleChatResume({ sessionId, tabId, limit: _limit, weekly: rateLimitType === 'seven_day' });
+            fullText += _planned.notice;
+            emitTurnNotice({ ws, sessionId, tabId, text: _planned.notice });
+            break;
+          }
           const notice = `\n\n⚠️ **Rate limit** — ${reason}. Please retry manually later.\n\n`;
           fullText += notice;
           emitTurnNotice({ ws, sessionId, tabId, text: notice });
@@ -9348,6 +9537,8 @@ function teardownSessions(rows, { deleteTasks }) {
       stmts.deleteSession.run(id);
       // queued_messages has no FK to sessions, so the cascade never reaches it.
       try { stmts.delQueuedBySession.run(id); } catch {}
+      // chat_resumes has no FK to sessions either (#196).
+      try { chatResumeStmts.del.run(id); } catch {}
     }
   })();
   for (const id of ids) sessionQueues.delete(id);
@@ -9578,6 +9769,21 @@ function syncTranscriptCursor(sessionId, cid) {
     if (sz != null) db.prepare(`UPDATE sessions SET transcript_offset=? WHERE id=? AND transcript_offset IS NOT NULL`).run(sz, sessionId);
   } catch {}
 }
+
+// #196 — the scheduled quota resume, for the UI: what is pending, and how to cancel it.
+// A typed message cancels it too (processChat drops the row); this is the explicit path.
+app.get('/api/sessions/:id/chat-resume', (req, res) => {
+  try {
+    const row = chatResumeStmts.get.get(req.params.id);
+    res.json(row
+      ? { scheduled: true, resumeAt: row.resume_at, reason: row.reason, prompt: row.prompt }
+      : { scheduled: false });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/sessions/:id/chat-resume', (req, res) => {
+  const info = chatResumeStmts.del.run(req.params.id);
+  res.json({ ok: true, cancelled: info.changes });
+});
 
 const AUTO_CATCH_UP_MS = Number(process.env.CCS_AUTO_CATCH_UP_MS) > 0 ? Number(process.env.CCS_AUTO_CATCH_UP_MS) : 10000; // env: a test hook
 function autoCatchUpEngineSessions() {
@@ -12642,6 +12848,14 @@ wss.on('connection', (ws) => {
         localClaudeId = sanitizeSessionId(existSess.claude_session_id) || undefined;
       }
 
+      // #196 — a message the user types takes over from a scheduled quota resume: the
+      // row must not fire a second turn behind this one, and the pause budget starts
+      // fresh now that a human is driving again. A resume dispatched by the tick carries
+      // resumeReason and is exempt, or it would clear its own accounting on the way in.
+      if (localSessionId && !msg.resumeReason) {
+        try { chatResumeStmts.del.run(localSessionId); chatResumeStmts.clearPauses.run(localSessionId); } catch {}
+      }
+
       // For legacy (no tabId) mode, keep WS-level state in sync
       if (!tabId) { legacySessionId = localSessionId; }
 
@@ -12963,6 +13177,16 @@ wss.on('connection', (ws) => {
             pendingInterrupts.get(localSessionId).unshift(...msgs);
           },
         });
+        // #196 — the subscription engine has no structured result either: its quota banner
+        // arrives as transcript text. Scan the turn here, before it is persisted, so the
+        // status line lands in the same message the user is reading.
+        {
+          const _interactiveLimit = detectUsageLimit({ texts: [String(r.fullText || '').slice(-USAGE_LIMIT_TAIL_CHARS)] });
+          if (_interactiveLimit) {
+            const _planned = scheduleChatResume({ sessionId: localSessionId, tabId: effectiveTabId, limit: _interactiveLimit });
+            r.fullText = String(r.fullText || '') + _planned.notice;
+          }
+        }
         for (const ev of r.toolEvents) {
           addToolRow(localSessionId, ev.name, ev.input, null, ev.textAt, ev);
         }

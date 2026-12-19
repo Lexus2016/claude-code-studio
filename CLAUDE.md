@@ -83,6 +83,7 @@ sessions: id, title, created_at, updated_at, claude_session_id, active_mcp, acti
 messages: id, session_id, role, type, content, tool_name, agent_id, created_at
 messages_fts: FTS5 (external content = messages, filtered: type='text' AND role IN user/assistant)
 message_search_meta: key, value        -- 'fill' = 'done' once the first fill has run
+chat_resumes: session_id (unique), resume_at, prompt, reason  -- #196: a chat waiting out an account usage limit
 ```
 
 WAL mode enabled. `claude_session_id` enables Claude Code session resumption.
@@ -837,6 +838,36 @@ is its only reader. The global search panel in `public/index.html` calls it alon
 - **Not anchored.** A hit carries `session_id` and `snippet` but a message has no DOM anchor
   in the transcript, so the row opens the chat and the snippet says why it matched. Adding
   the scroll is a UI change on top of this, not part of it.
+
+### Scheduled resume after an account usage limit (issue #196)
+
+A quota stop ends the CLI turn with `subtype: 'success'`, and the banner IS that turn's
+whole output, so both chat loops used to treat it as a finished answer. `chat-resume.js`
+turns the stop into a durable row and a 15 s tick dispatches it as a normal chat turn.
+
+- **Detected before the success break.** `detectUsageLimit()` runs right after the auth stop
+  and before `subtype === 'success'` in `runCliSingle` and `runSshSingle`, on the tail of the
+  run only (an agent that merely discusses rate limits does so mid-run). The subscription
+  engine has no structured result, so `processChat` scans its transcript text after the turn.
+- **A far reset is no longer a dead end.** The in-memory wait still holds a near structured
+  `rate_limit_event` (30 min cap, unchanged); a reset beyond it, or a `seven_day` limit,
+  used to print "retry manually later" and leave nothing behind. A quota stop now writes
+  `chat_resumes` and says when it will resume. `seven_day` is skipped (Kanban precedent):
+  a turn days later is a surprise, not a rescue.
+- **The row outlives the process.** One row per chat (`UNIQUE(session_id)`), `resume_at` in
+  unix seconds, the continuation prompt, and the banner as `reason`. The tick deletes the
+  row BEFORE dispatching (the `queued_messages` invariant: re-running a chat turn bills
+  again and can edit files twice). Dispatching needs a socket that owns `processChat`, so
+  the row waits for the next tick after the chat is opened again — that waiting is the
+  point: the old wait died with the process.
+- **Rebuilt from the session row.** Model, mode, agent mode, max turns, effort, workdir,
+  skills and MCP list come from `sessions`, exactly like `resume_interrupted`; a stored chat
+  must not come back on another model than the one it was cut off in.
+- **Bounded, and the user always wins.** `sessions.usage_limit_pauses` caps a chat at
+  `MAX_USAGE_LIMIT_PAUSES` (8, the task worker's number) so a misparsed reset cannot loop.
+  A typed message deletes the row and resets the budget; `GET`/`DELETE
+  /api/sessions/:id/chat-resume` is the explicit read/cancel path for the UI, and session
+  teardown removes the row (no FK).
 
 ### Add project from a Git URL (issue #94)
 
