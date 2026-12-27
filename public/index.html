@@ -2739,6 +2739,14 @@ button:focus-visible, a:focus-visible { border-radius: 5px; }
   .ia { padding: 8px 10px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
   .iw { border-radius: 14px; padding: 4px 4px 4px 12px; gap: 6px; }
   .iw textarea { font-size: 16px; padding: 8px 0; }
+  /* #198: the composer is one non-wrapping row; while a turn runs the pill and
+     the stop button join it, and the textarea (the only flexible item) was left
+     with ~90px on a 375px phone. On mobile the field takes its own full-width
+     line and the controls sit below it, so typing a follow-up stays comfortable
+     whether a turn is running or not — the layout no longer jumps when it starts. */
+  .iw { flex-wrap: wrap; }
+  .iw textarea { order: -1; flex: 1 0 100%; }
+  .iw .attach-btn { margin-right: auto; }
   .sb { width: 40px; height: 40px; border-radius: 10px; }
   .attach-btn { width: 40px; height: 40px; }
   /* Right sidebar toggle in input area */
