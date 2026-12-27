@@ -57,5 +57,16 @@ check('configuration modal uses the available screen (#136)', () => {
   assert.ok(idxSrc.includes('height:88dvh'), 'configuration modal should use the available height');
 });
 
+check('composer gives the textarea a full line of its own on mobile (#198)', () => {
+  const media800 = idxSrc.slice(idxSrc.indexOf('@media (max-width: 800px)'));
+  // One non-wrapping row left the textarea ~90px wide on a 375px phone while a turn
+  // was running (the pill and the stop button join the row and it is the only
+  // flexible item). On mobile the field now owns the first line and the controls
+  // sit under it — always, so the layout does not jump when a turn starts.
+  assert.ok(/\.iw\s*\{[^}]*flex-wrap:\s*wrap/.test(media800), 'mobile composer row should wrap');
+  assert.ok(/\.iw textarea\s*\{[^}]*order:\s*-1[^}]*flex:\s*1 0 100%/.test(media800), 'mobile textarea should own a full-width first line');
+  assert.ok(/\.iw \.attach-btn\s*\{[^}]*margin-right:\s*auto/.test(media800), 'attach button should pin to the left of the control row');
+});
+
 if (failed) { console.log(`\n${failed} test(s) failed`); process.exit(1); }
 console.log('\nAll responsive-ui tests passed');
