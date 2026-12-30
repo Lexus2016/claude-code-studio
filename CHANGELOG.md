@@ -7,7 +7,8 @@
 The chat has always been built to show an answer a few words at a time, and it never did. The CLI sends its
 partial output wrapped in an envelope that neither of the studio's two readers (the local one and the SSH one)
 recognised, so every message arrived whole, after the CLI had finished writing it. Both now read the real format.
-Nothing to do when upgrading: no schema change, no setting, no stored row is touched.
+Nothing to do when upgrading: on the first start the server builds the message search index and adds one table
+for scheduled resumes by itself, and no stored message is changed.
 
 - **The words arrive while they are being written.** Checked on a real turn (haiku, API engine, a scratch
   project): 54 pieces of text over 13 seconds, the first one ten seconds in and the turn finished at 23.5 s. The
@@ -29,6 +30,26 @@ Nothing to do when upgrading: no schema change, no setting, no stored row is tou
 Known limits: a remote (SSH) run is covered by the shared reader and a replay through its parser, not by a real
 remote CLI, and a CLI older than 2.1.341 was not tried (a stream that does not arrive in the new envelope is still
 read the way it was).
+
+### Search finds words inside messages
+
+The global search used to look at chat titles and task text only, so a word that appeared in a reply and nowhere
+else could not be found. It now also searches what you and the agent wrote, with the matched line shown under the
+result; opening it opens the chat. Tool input and output are not indexed.
+
+### A chat stopped by the usage limit resumes by itself
+
+A quota stop used to end the turn as if it were a finished answer. The chat now says when the limit resets and
+continues the work at that time, also after a restart of the studio, up to 8 times per chat. Send a message to
+take over instead. The 7-day limit is reported and not resumed. Only the CLI's own banner counts: an answer that
+merely mentions a rate limit or an exceeded quota does not start anything.
+
+### Subscription engine and phones
+
+- A turn the pane ran on its own, after a background agent or command finished, now appears in the chat without
+  pressing **Catch up**.
+- Two messages of one turn are separated by a blank line instead of running into one sentence.
+- On a phone the prompt field keeps the full width while a turn runs; the buttons sit on a row below it.
 
 ### Also in this release: the studio's own helper calls stop showing up as "Integrations", and a release is refused before it goes wrong
 

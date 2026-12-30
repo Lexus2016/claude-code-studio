@@ -52,7 +52,8 @@ function planResume({ limit, nowSec, pauses = 0, maxPauses = 8, fallbackWaitSec 
   const now = Number(nowSec) || Math.floor(Date.now() / 1000);
   const reset = Number(limit?.resetAt) || 0;
   const resetAt = reset > now ? reset : null;
-  if (weekly) return { action: 'skip', reason: '7-day limit', resumeAt: resetAt };
+  // Read off the banner too: the plain-text stop carries no rateLimitType.
+  if (weekly || /weekly|(?:7|seven)[- ]day/i.test(limit?.message || '')) return { action: 'skip', reason: '7-day limit', resumeAt: resetAt };
   if (used >= (Number(maxPauses) || 8)) return { action: 'exhausted', reason: 'resume budget spent' };
   return {
     action: 'schedule',

@@ -148,21 +148,27 @@ function install(db, opts = {}) {
       // Walk the id space once, in batches. A row that arrives after a batch is read
       // is either in the next batch (id > last) or, past the end, caught by the INSERT
       // trigger — so there is no gap and no second pass is needed.
-      let last = 0;
+      // The ceiling is fixed the first time: rows above it are indexed by the INSERT
+      // trigger, so a resumed fill must not insert them again.
+      if (flagGet(db, 'fill_ceil') == null) {
+        flagSet(db, 'fill_ceil', db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM messages').get().n);
+      }
+      const ceil = Number(flagGet(db, 'fill_ceil'));
+      let last = Number(flagGet(db, 'fill_upto')) || 0;
       for (;;) {
         const rows = db.prepare(
           `SELECT id FROM messages
-           WHERE type = 'text' AND role IN ('user','assistant') AND id > ?
+           WHERE type = 'text' AND role IN ('user','assistant') AND id > ? AND id <= ?
            ORDER BY id LIMIT ?`
-        ).all(last, batch);
+        ).all(last, ceil, batch);
         if (!rows.length) break;
         const upto = rows[rows.length - 1].id;
         db.exec('BEGIN IMMEDIATE');
         try {
           db.prepare(BACKFILL).run(last, upto);
-          // Written in the same commit as the rows it describes: an interrupted boot
-          // leaves neither a misleading flag nor a half-filled slice behind.
-          flagSet(db, 'fill', 'done');
+          // Written in the same commit as the rows it describes, so an interrupted
+          // boot resumes after the last committed slice.
+          flagSet(db, 'fill_upto', upto);
           db.exec('COMMIT');
         } catch (e) {
           try { db.exec('ROLLBACK'); } catch {}
@@ -171,7 +177,7 @@ function install(db, opts = {}) {
         backfilled++;
         last = upto;
       }
-      if (!backfilled) flagSet(db, 'fill', 'done');
+      flagSet(db, 'fill', 'done');
     }
   } catch (e) {
     return { ready: true, reason: 'fill: ' + e.message, backfilled };

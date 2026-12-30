@@ -120,7 +120,7 @@ const editorLinks = require('./editor-links');
 // they belong in their own setting, not in the chat dials.
 const UNATTENDED_MAX_TURNS = 30;
 
-const { isTransientOverload, shouldRetryOverload, detectUsageLimit, taskStatusForStop } = require('./rate-limit-utils');
+const { isTransientOverload, shouldRetryOverload, detectUsageLimit, detectChatUsageStop, taskStatusForStop } = require('./rate-limit-utils');
 const chatResume = require('./chat-resume');
 const { detectAuthError, authErrorNotice } = require('./auth-errors');
 const { buildTerminalCommand: buildDelegateCommand, winTerminalArgs, hasCommand, isHeadless, getLinuxTerminalCandidates } = require('./delegate-terminal');
@@ -1077,7 +1077,8 @@ const dataRevisions = installRevisionTracking(db);
 // the studio refusing to start, so the result is logged, never thrown.
 const msgSearch = messageSearch.install(db);
 if (msgSearch.ready) {
-  log.info('message search ready', { batches: msgSearch.backfilled || 0, ms: msgSearch.ms || 0 });
+  if (msgSearch.reason) log.warn('message search index incomplete', { reason: msgSearch.reason });
+  else log.info('message search ready', { batches: msgSearch.backfilled || 0, ms: msgSearch.ms || 0 });
 } else {
   log.warn('message search unavailable', { reason: msgSearch.reason });
 }
@@ -4731,7 +4732,7 @@ async function runCliSingle(p) {
     {
       const _lastTurn = fullText.slice(fullTextBefore);
       const _resultText = typeof resultData?.result === 'string' ? resultData.result : '';
-      const _limit = detectUsageLimit({ texts: [_lastTurn.slice(-USAGE_LIMIT_TAIL_CHARS), _resultText] });
+      const _limit = detectChatUsageStop({ texts: [_lastTurn.slice(-USAGE_LIMIT_TAIL_CHARS), _resultText] });
       if (_limit) {
         const _planned = scheduleChatResume({ sessionId, tabId, limit: _limit });
         fullText += _planned.notice;
@@ -5117,7 +5118,7 @@ async function runSshSingle(p) {
     {
       const _lastTurn = fullText.slice(fullTextBefore);
       const _resultText = typeof resultData?.result === 'string' ? resultData.result : '';
-      const _limit = detectUsageLimit({ texts: [_lastTurn.slice(-USAGE_LIMIT_TAIL_CHARS), _resultText] });
+      const _limit = detectChatUsageStop({ texts: [_lastTurn.slice(-USAGE_LIMIT_TAIL_CHARS), _resultText] });
       if (_limit) {
         const _planned = scheduleChatResume({ sessionId, tabId, limit: _limit });
         fullText += _planned.notice;
@@ -13181,7 +13182,7 @@ wss.on('connection', (ws) => {
         // arrives as transcript text. Scan the turn here, before it is persisted, so the
         // status line lands in the same message the user is reading.
         {
-          const _interactiveLimit = detectUsageLimit({ texts: [String(r.fullText || '').slice(-USAGE_LIMIT_TAIL_CHARS)] });
+          const _interactiveLimit = detectChatUsageStop({ texts: [String(r.fullText || '').slice(-USAGE_LIMIT_TAIL_CHARS)] });
           if (_interactiveLimit) {
             const _planned = scheduleChatResume({ sessionId: localSessionId, tabId: effectiveTabId, limit: _interactiveLimit });
             r.fullText = String(r.fullText || '') + _planned.notice;

@@ -196,6 +196,38 @@ function detectUsageLimit({ texts = [], now = Date.now() } = {}) {
   return null;
 }
 
+// A banner line STARTS with the banner wording. Only a few fixed lead-ins may precede it,
+// so "Done. I added a retry for the quota exceeded response." is not one.
+const BANNER_LINE_RE = new RegExp(
+  "^[^\\p{L}\\p{N}]{0,4}(?:api\\s+error:\\s*)?(?:\\d{3}\\s+)?"
+  + "(?:(?:claude(?:\\s+ai)?|your|you|\\d+-)\\s*){0,3}"
+  + "(?:" + USAGE_LIMIT_RE.source + ")", 'iu');
+const RESET_LINE_RE = /^(?:your\s+(?:usage\s+)?limit\s+(?:will\s+)?)?resets?\b/i;
+const BANNER_LINE_MAX = 200;
+
+/**
+ * The CHAT form of detectUsageLimit() (#196). A chat resumes a turn whose subtype is
+ * 'success', so an answer that merely mentions a limit must not count: that would resume
+ * the chat by itself, up to the whole budget. The banner has to be the turn's own last
+ * line, short, starting with the banner wording, and either the only line or carrying a
+ * reset time. A failed turn gets the same rule: its assistant text is prose too.
+ * @param {{texts?: string[], now?: number}} [o]
+ */
+function detectChatUsageStop({ texts = [], now = Date.now() } = {}) {
+  for (const raw of texts) {
+    if (!raw || typeof raw !== 'string') continue;
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    const take = lines.length > 1 && RESET_LINE_RE.test(lines[lines.length - 1]) ? 2 : 1;
+    const banner = lines.slice(-take).join(' ');
+    if (banner.length > BANNER_LINE_MAX || !BANNER_LINE_RE.test(withoutTransientPhrases(banner))) continue;
+    if (lines.length > take && !parseResetTime(banner, now)) continue;
+    const limit = detectUsageLimit({ texts: [banner], now });
+    if (limit) return limit;
+  }
+  return null;
+}
+
 /**
  * Terminal Kanban status for a finished task turn — the single source of truth behind the
  * #27 fix. A usage-limit stop returns 'paused' even when the CLI reported subtype 'success',
@@ -220,6 +252,6 @@ function taskStatusForStop({ texts = [], subtype, isError = false, wasStopped = 
 
 module.exports = {
   isTransientOverload, shouldRetryOverload, TRANSIENT_OVERLOAD_RE,
-  isUsageLimit, parseResetTime, detectUsageLimit, taskStatusForStop, usageLimitSnippet,
+  isUsageLimit, parseResetTime, detectUsageLimit, detectChatUsageStop, taskStatusForStop, usageLimitSnippet,
   USAGE_LIMIT_RE, RESET_TIME_RE,
 };

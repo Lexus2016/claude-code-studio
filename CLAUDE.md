@@ -845,10 +845,18 @@ A quota stop ends the CLI turn with `subtype: 'success'`, and the banner IS that
 whole output, so both chat loops used to treat it as a finished answer. `chat-resume.js`
 turns the stop into a durable row and a 15 s tick dispatches it as a normal chat turn.
 
-- **Detected before the success break.** `detectUsageLimit()` runs right after the auth stop
+- **Detected before the success break.** `detectChatUsageStop()` runs right after the auth stop
   and before `subtype === 'success'` in `runCliSingle` and `runSshSingle`, on the tail of the
-  run only (an agent that merely discusses rate limits does so mid-run). The subscription
-  engine has no structured result, so `processChat` scans its transcript text after the turn.
+  run only. The subscription engine has no structured result, so `processChat` scans its
+  transcript text after the turn.
+- **A mention is not the banner.** The broad `detectUsageLimit()` matched any answer whose tail
+  said "rate limit exceeded" or "quota exceeded", and a chat then resumed by itself up to the
+  whole budget. On a successful turn the banner must be the turn's LAST line, at most 200
+  characters, START with the banner wording, and be the only line or carry a reset time. A
+  failed turn gets the same rule. A banner naming a weekly or 7-day limit is skipped by
+  `planResume` itself, since the plain-text stop carries no `rateLimitType`. Residual: a
+  one-line answer that opens with the wording still counts. A new CLI banner form belongs in
+  `test/chat-resume.test.js`.
 - **A far reset is no longer a dead end.** The in-memory wait still holds a near structured
   `rate_limit_event` (30 min cap, unchanged); a reset beyond it, or a `seven_day` limit,
   used to print "retry manually later" and leave nothing behind. A quota stop now writes
