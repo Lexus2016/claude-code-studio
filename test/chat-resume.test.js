@@ -21,7 +21,7 @@ const { spawn } = require('child_process');
 const WebSocket = require('ws');
 const Database = require('better-sqlite3');
 const chatResume = require('../chat-resume');
-const { parseResetTime } = require('../rate-limit-utils');
+const { parseResetTime, detectChatUsageStop } = require('../rate-limit-utils');
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -32,6 +32,34 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ROOT = path.join(__dirname, '..');
 const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 const BANNER = "You've hit your 5-hour limit · resets 2:20pm (Europe/Paris)";
+
+// A successful turn resumes the chat by itself, so a mention must never count as the banner.
+function detectorChecks() {
+  check('a weekly banner is skipped without a weekly flag', chatResume.planResume({ limit: { message: "You've hit your weekly limit · resets 5pm" }, nowSec: 1000 }).action, 'skip');
+  console.log('— detectChatUsageStop: banner vs. an answer that mentions a limit —');
+  const hit = text => !!detectChatUsageStop({ texts: [text] });
+  for (const banner of [
+    BANNER,
+    "You've hit your session limit",
+    "You've reached your usage limit",
+    'You have reached your weekly limit',
+    'Claude usage limit reached|1755808800',
+    '5-hour limit reached ∙ resets 3pm',
+    'Credit balance is too low',
+    'API Error: 429 You exceeded your current quota, please check your plan',
+    `Half of the work is done.\n\n${BANNER}`,
+    'Half done.\n\nClaude usage limit reached.\nYour limit will reset at 5pm (UTC).',
+  ]) check(`banner: ${JSON.stringify(banner).slice(0, 60)}`, hit(banner), true);
+  for (const prose of [
+    'Done. I added a retry for the "rate limit exceeded" response from the API.',
+    'Готово: тепер при помилці quota exceeded клієнт чекає і повторює запит.',
+    'The test covers the case where the 5-hour limit reached banner appears.',
+    'Summary:\n\n- quota exceeded is retried\n- out of credits is reported',
+    'Fixed both.\n\nQuota exceeded errors are now retried.',
+    "You've hit your session limit · resets 2:20pm\n\nThat is the string the parser now accepts.",
+  ]) check(`not a banner: ${JSON.stringify(prose).slice(0, 60)}`, hit(prose), false);
+  check('a failed turn is held to the same rule', hit('Stopped after a usage limit error: rate limit exceeded by upstream.'), false);
+}
 
 // ───────────────────────────── 1. the module (pure) ─────────────────────────────
 function moduleChecks() {
@@ -75,7 +103,7 @@ function moduleChecks() {
   check('both chat loops exist', [loopAt > 0, sshAt > loopAt, sshEnd > sshAt], [true, true, true]);
   for (const [name, from, to] of [['CLI', loopAt, sshAt], ['SSH', sshAt, sshEnd]]) {
     const body = serverSrc.slice(from, to);
-    const quota = body.indexOf("const _limit = detectUsageLimit({ texts: [_lastTurn.slice(-USAGE_LIMIT_TAIL_CHARS)");
+    const quota = body.indexOf("const _limit = detectChatUsageStop({ texts: [_lastTurn.slice(-USAGE_LIMIT_TAIL_CHARS)");
     const success = body.indexOf("if (resultData?.subtype === 'success') {");
     const auth = body.indexOf('const authStop = detectAuthError(');
     check(`${name}: the quota check runs BEFORE the success break`, [quota > 0, success > quota], [true, true]);
@@ -93,7 +121,7 @@ function moduleChecks() {
   check('the row is deleted BEFORE the turn is dispatched',
     /try \{ chatResumeStmts\.del\.run\(row\.session_id\); \} catch \{\}\r?\n    let mcp = \[\], skills = \[\];/.test(serverSrc), true);
   check('session teardown owns the row too', /chat_resumes has no FK to sessions either/.test(serverSrc), true);
-  check('the subscription engine is scanned for the same banner', /_interactiveLimit = detectUsageLimit/.test(serverSrc), true);
+  check('the subscription engine is scanned for the same banner', /_interactiveLimit = detectChatUsageStop/.test(serverSrc), true);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   check('the suite runs from npm test', /node test\/chat-resume\.test\.js/.test(pkg.scripts.test), true);
 }
@@ -281,6 +309,7 @@ async function serverChecks() {
 }
 
 (async () => {
+  detectorChecks();
   moduleChecks();
   await serverChecks();
   cleanup();

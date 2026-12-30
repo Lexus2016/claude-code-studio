@@ -126,7 +126,28 @@ async function waitUp() {
 
 const search = async (qs, opts) => api('GET', '/api/search/messages?' + qs, undefined, opts);
 
+// A first fill cut off between batches must resume, without indexing any row twice.
+function interruptedFillChecks() {
+  const messageSearch = require('../message-search');
+  const db = openDatabase(':memory:');
+  db.exec('CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, type TEXT, content TEXT)');
+  const add = () => db.prepare("INSERT INTO messages (session_id, role, type, content) VALUES ('s','user','text','needle')").run();
+  const hits = () => db.prepare("SELECT COUNT(*) AS n FROM messages_fts WHERE messages_fts MATCH 'needle'").get().n;
+  for (let i = 0; i < 6; i++) add();
+  let commits = 0;
+  const flaky = { prepare: sql => db.prepare(sql), exec: sql => { if (sql === 'COMMIT' && ++commits === 2) throw new Error('killed'); return db.exec(sql); } };
+  messageSearch.install(flaky, { batch: 2 });
+  check('the interrupted fill indexed only its first batch', hits(), 2);
+  add(); // written while the index is incomplete: the trigger takes it
+  messageSearch.install(db, { batch: 2 });
+  check('the next boot indexes the rest, each row once', hits(), 7);
+  let corrupt = null;
+  try { db.prepare("INSERT INTO messages_fts(messages_fts, rank) VALUES ('integrity-check', 1)").run(); } catch (e) { corrupt = e.message; }
+  check('the index matches its content table', corrupt, null);
+}
+
 (async () => {
+  interruptedFillChecks();
   if (await canConnect('127.0.0.1', PORT, 500)) {
     console.error(`port ${PORT} is already in use — refusing to run against someone else's server. Set TEST_PORT.`);
     process.exit(1);
